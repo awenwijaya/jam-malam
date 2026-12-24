@@ -9,6 +9,13 @@ Jalan di browser dan sebagai app Mac. Server Node.js kecil, tanpa database dan t
 
 ![Persona joget dengan suasana koplo, disko, galau, dan rock](docs/joget.gif)
 
+[Coba sekarang](#coba-sekarang-tanpa-spotify) ·
+[Menyalakan Spotify](#menyalakan-spotify) ·
+[App Mac](#app-mac) ·
+[Mengajak teman](#mengajak-teman) ·
+[Tanya jawab](#tanya-jawab) ·
+[Cara kerja](#cara-kerja)
+
 ## Isinya
 
 - **Jam bareng.** Satu room untuk 12 orang, lagu berputar di detik yang sama di semua perangkat.
@@ -73,6 +80,7 @@ App Swift ini menyalakan servernya sendiri (jadi tidak perlu Terminal), punya me
 lagu yang diputar di menu bar. Musik tetap jalan saat jendelanya ditutup. Tampilannya memakai halaman web yang sama
 lewat WebKit, karena Spotify tidak punya SDK pemutar native untuk Mac.
 
+- Pintasan: `⌘P` jeda, `⌘→` lewati, `⌘K` karaoke, `⌘I` undang, `⌘L` gabung lewat link.
 - Butuh macOS 14 dan Node.js. Tanpa Node.js, app tetap bisa dipakai untuk **Room > Gabung lewat Link**.
 - Login Spotify dibuka di browser bawaan, lalu kembali ke app lewat `jammalam://callback`.
 - Kalau server sudah menyala di port 4000 (`npm start`), app memakai yang itu.
@@ -84,26 +92,57 @@ lewat WebKit, karena Spotify tidak punya SDK pemutar native untuk Mac.
 
 Buka room dari komputer yang menjalankan Jam Malam (`http://127.0.0.1:4000` atau app Mac), lalu klik **Undang**.
 
-**Satu Wi-Fi.** Link awalnya memakai alamat Wi-Fi komputermu (`http://192.168.x.x:4000`).
+| | Link Wi-Fi | Link internet |
+| --- | --- | --- |
+| Bentuknya | `http://192.168.x.x:4000/r/KODE` | `https://kata-acak.trycloudflare.com/r/KODE` |
+| Bisa dibuka dari | Wi-Fi yang sama | Mana saja |
+| Pilih lagu, joget, karaoke, chat | Ya, tanpa login | Ya, tanpa login |
+| Login dan mendengar lewat Spotify sendiri | **Tidak bisa** | Bisa, butuh Premium |
 
-**Dari mana saja.** Klik **Buat link internet**, tunggu sampai link-nya berubah menjadi
-`https://kata-acak.trycloudflare.com/r/KODE`, lalu **Salin**. Butuh `cloudflared`
-(`brew install cloudflared`), tanpa akun.
+Spotify hanya mengizinkan login dari alamat `https` atau `127.0.0.1`, jadi teman yang mau mendengar di
+perangkatnya sendiri harus memakai link internet.
+
+**Membuat link internet.** Klik **Buat link internet**, tunggu sampai alamatnya berubah, lalu **Salin**.
+Butuh `cloudflared` (`brew install cloudflared`), tanpa akun.
 
 - Link mati saat kamu mematikannya, menutup Jam Malam, atau komputermu tidur. App Mac mencegah Mac
   tidur sendiri selama link menyala, tapi menutup layar laptop tetap memutusnya.
 - Alamatnya berganti setiap kali dinyalakan, jadi kirim link yang baru.
 - Siapa pun yang punya link-nya bisa masuk. Lalu lintasnya lewat server Cloudflare.
-- Kalau terlalu sering dinyalakan, Cloudflare menolak beberapa saat. Layanan gratis ini tanpa jaminan.
+- Jangan dinyalakan berulang-ulang. Cloudflare membatasi pembuatan link baru, dan penolakannya bisa
+  berlangsung puluhan menit. Layanan gratis ini juga tanpa jaminan.
 
-Teman bisa memilih lagu lewat akun pembuat room, joget, karaoke, dan chat tanpa login. Untuk
-**mendengar** di perangkatnya sendiri, ia perlu Premium dan emailnya kamu daftarkan di Dashboard Spotify
-(User Management). Alamat sementara tidak bisa didaftarkan sebagai Redirect URI, jadi di sana login-nya
-dengan menyalin alamat: setujui di Spotify, lalu tempel alamat `http://127.0.0.1:4000/callback?...` yang muncul.
+**Supaya teman bisa mendengar sendiri:**
+
+1. Ia punya Spotify Premium, dan emailnya sudah kamu daftarkan di Dashboard Spotify (**User Management**).
+2. Ia membuka link internet, lalu klik **Sambungkan Spotify** dan menyetujui izinnya.
+3. Muncul halaman `http://127.0.0.1:4000/callback?...` yang gagal dimuat. Itu normal, karena alamat sementara
+   tidak bisa didaftarkan sebagai Redirect URI. Salin alamat lengkapnya, lalu tempel di Jam Malam.
 
 **Alamat tetap.** Kalau punya domain, tunnel bernama, atau hosting Node.js dengan WebSocket, isi
 `PUBLIC_URL=https://alamat-kamu` di `.env` dan daftarkan `https://alamat-kamu/callback` di Dashboard.
 Login teman jadi langsung, tanpa menyalin alamat.
+
+## Tanya jawab
+
+**Kenapa lagunya tidak terdengar di komputer teman?**
+Suara tidak dikirim dari komputer host. Tiap orang memutar lagu yang sama dari akun Spotify-nya sendiri, dan
+Jam Malam hanya menyamakan detiknya. Tanpa Premium yang tersambung, ia joget tanpa suara. Lihat baris
+**Berbunyi di ...** di pemutar untuk tahu perangkat siapa yang bersuara.
+
+**Kami di ruangan yang sama. Semua harus login?**
+Tidak. Cukup satu perangkat yang memutar lewat speaker, yang lain memilih lagu dan joget dari perangkatnya.
+
+**Akun Spotify gratis bisa ikut?**
+Bisa memilih lagu, joget, dan karaoke, tapi tidak bisa mendengar. Karena tidak ada yang diputar dari akun
+gratis, tidak ada iklan juga.
+
+**Lanjut otomatisnya sama dengan algoritma Spotify?**
+Tidak persis. API rekomendasinya ditutup untuk aplikasi baru, jadi kebanyakan lagunya datang dari pencarian
+lagu mirip. Rinciannya ada di [Cara kerja](#cara-kerja).
+
+**Tidak mau repot dengan Spotify dulu?**
+Putar **kaset demo**. Bunyinya dibuat di browser, jadi terdengar di semua perangkat tanpa akun.
 
 ## Batasan dari Spotify
 
@@ -141,6 +180,10 @@ peserta lain yang tersambung bisa ikut meminjamkan akunnya. Browser peminjam har
 **Sinkronisasi.** Server memegang jam lagu. Tiap browser mengukur selisih jamnya dengan server, memutar
 dari akunnya sendiri, lalu mengoreksi diri kalau meleset lebih dari 0,7 detik.
 
+**Berbunyi di mana.** Tiap browser melaporkan apakah ia benar-benar bersuara: sudah tersambung, tidak dibisukan,
+volumenya di atas nol, dan izin suara browser sudah diberikan. Server meneruskannya ke semua peserta bersama jenis
+perangkatnya, lalu tampil di pemutar, papan nama persona, dan daftar peserta.
+
 **Vibes.** Server mencari judul + artis di katalog iTunes (cadangannya Deezer) untuk genre dan cuplikan
 30 detik. Browser salah satu peserta mengukur tempo dan kekuatan hentakan dari cuplikan itu
 (`public/js/beat.js`), lalu hasilnya dipetakan ke 8 suasana: santai, galau, pop, jedag-jedug, rock, hip-hop,
@@ -148,6 +191,7 @@ disko, koplo. Audio Spotify sendiri tidak pernah dianalisis.
 
 Kalau tebakannya meleset, ganti lewat menu **Vibes** atau klik **Ketuk tempo** mengikuti lagunya (tombol `T`).
 Ketukan itu juga menyamakan hentakan, karena cuplikan hanya memberi tahu tempo, bukan letak ketukan pertamanya.
+Tombol `1` sampai `6` mengirim emote.
 
 **Lirik.** Spotify tidak membuka lirik lewat API, jadi server mencarinya di [LRCLIB](https://lrclib.net), katalog
 terbuka kiriman komunitas. Penanda waktunya hanya dipakai kalau durasi versinya cocok (selisih maksimal 3 detik);
@@ -192,4 +236,6 @@ docs/                   Gambar untuk README ini
 
 Menambah gerakan: tulis pose kuncinya di `moves.js`, lalu daftarkan di `shared/moods.js`.
 
-Tes: `npm test`. Room disimpan di memori, jadi hilang saat server dimatikan atau 10 menit setelah kosong.
+Tes: `npm test`. Tesnya tidak memakai akun Spotify sungguhan, jadi login dan pemutaran perlu dicoba sendiri.
+
+Room disimpan di memori, jadi hilang saat server dimatikan atau 10 menit setelah kosong.
