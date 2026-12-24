@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jam Malam: joget bareng, giliran pilih lagu</title>
+  <meta name="description" content="Dengar Spotify bareng teman di pasar malam pixel. Semua orang bergiliran memilih lagu, personamu joget mengikuti vibes-nya.">
+  <meta name="theme-color" content="#0d1a2b">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/jersey-10/files/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/vt323/files/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-view="lobby">
+  <div class="app">
+    <header class="bar" data-room>
+      <a class="logo" href="/">Jam Malam</a>
+      <button class="code" id="copyLink" type="button" title="Salin link undangan">
+        <span class="code-label">Room</span> <strong id="roomCode"></strong> <span id="copyHint">Salin link</span>
+      </button>
+      <button class="crowd" id="openPeople" type="button" aria-haspopup="dialog">
+        <span class="crowd-heads" id="heads" aria-hidden="true"></span>
+        <span id="crowdCount"></span>
+      </button>
+      <label class="volume">
+        <button class="btn btn-small" id="mute" type="button" aria-pressed="false">Suara nyala</button>
+        <input id="volume" type="range" min="0" max="100" value="70" aria-label="Volume di perangkatmu">
+      </label>
+      <button class="btn btn-small btn-quiet" id="leave" type="button">Pulang</button>
+    </header>
+
+    <section class="scene" aria-label="Lantai joget">
+      <canvas id="stage" role="img" aria-label="Pasar malam pixel tempat persona semua peserta berjoget"></canvas>
+      <div class="scene-people" id="overlay"></div>
+      <p class="ticker" id="ticker" role="status" aria-live="polite"></p>
+      <p class="scene-hint" id="sceneHint" hidden>Panggung masih kosong. Pilih lagu pertama, personamu langsung naik panggung.</p>
+      <button class="btn btn-main tap-gate" id="tapGate" type="button" hidden>Ketuk untuk menyalakan suara</button>
+    </section>
+
+    <section class="karaoke" id="lyricsBar" data-room aria-label="Lirik sekarang" hidden>
+      <div class="mic-bar" id="micBar" hidden>
+        <button class="btn btn-small btn-main" id="mic" type="button" aria-pressed="false">Ambil mic</button>
+        <span id="singers"></span>
+        <span class="up-next" id="upNext"></span>
+        <span class="shift" id="shiftBox" role="group" aria-label="Geser waktu lirik">Lirik
+          <button class="btn btn-small btn-quiet" id="lyricLater" type="button" title="Lirik muncul 0,25 detik lebih lambat">Lambatkan</button>
+          <output id="lyricShift"></output>
+          <button class="btn btn-small btn-quiet" id="lyricSooner" type="button" title="Lirik muncul 0,25 detik lebih cepat">Percepat</button>
+        </span>
+        <button class="btn btn-small btn-quiet" id="noVocal" type="button">Cari versi karaoke</button>
+      </div>
+      <div class="count" id="lyricCount" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p id="lyricNow"></p>
+      <p id="lyricNext"></p>
+    </section>
+
+    <section class="floorbar" data-room aria-label="Interaksi">
+      <div class="emotes" id="emotes" role="group" aria-label="Kirim emote"></div>
+      <label class="movepick">Gerakan
+        <select id="movePick"></select>
+      </label>
+      <form class="say" id="sayForm">
+        <input id="sayInput" maxlength="120" autocomplete="off" placeholder="Teriak sesuatu ke lantai joget" aria-label="Pesan">
+        <button class="btn btn-small" type="submit">Kirim</button>
+      </form>
+    </section>
+
+    <section class="deck" data-room aria-label="Sedang diputar">
+      <div class="deck-song">
+        <img class="cover cover-lg" id="deckCover" alt="" width="72" height="72" hidden>
+        <div class="tape tape-lg" id="deckTape" aria-hidden="true"></div>
+        <div class="deck-text">
+          <h1 id="deckTitle">Belum ada lagu</h1>
+          <p id="deckArtist"></p>
+          <p class="deck-by" id="deckBy"></p>
+        </div>
+        <a class="spotify-link" id="deckLink" target="_blank" rel="noopener" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+          Buka di Spotify
+        </a>
+      </div>
+      <div class="deck-controls">
+        <button class="btn btn-main" id="toggle" type="button" disabled>Jeda</button>
+        <button class="btn" id="skip" type="button" disabled>Lewati</button>
+        <button class="btn btn-quiet" id="karaoke" type="button" aria-pressed="false">Karaoke</button>
+        <span class="time" id="timeNow">0:00</span>
+        <input class="seek" id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="Posisi lagu">
+        <span class="time" id="timeEnd">0:00</span>
+      </div>
+      <div class="deck-vibe">
+        <label>Vibes <select id="moodPick" disabled></select></label>
+        <button class="btn btn-small" id="tap" type="button" disabled title="Ketuk mengikuti ketukan lagu (tombol T)">Ketuk tempo<span id="bpm"></span></button>
+      </div>
+      <p class="notice" id="notice" hidden><span id="noticeText"></span> <button class="btn btn-small btn-main" id="noticeAction" type="button" hidden></button></p>
+    </section>
+
+    <section class="tickets" data-room aria-labelledby="ticketsTitle">
+      <div class="tickets-head">
+        <h2 id="ticketsTitle">Antrean <span id="queueCount"></span></h2>
+        <label class="check"><input type="checkbox" id="autoplay"> Lanjut otomatis saat antrean habis</label>
+      </div>
+      <ol id="queue"></ol>
+      <div class="ticket is-auto" id="autoNext" hidden></div>
+      <p class="tickets-empty" id="queueEmpty">Belum ada karcis. Giliran dibagi rata: satu orang boleh antre banyak, tapi tiap putaran semua kebagian.</p>
+    </section>
+
+    <aside class="booth" aria-label="Loket">
+      <div class="awning" aria-hidden="true"></div>
+
+      <div class="booth-body" data-lobby>
+        <h1 class="booth-title">Jam Malam</h1>
+        <p class="booth-lead">Dengar Spotify bareng. Semua orang gantian pilih lagu, personamu yang joget.</p>
+        <p class="alert" id="lobbyAlert" role="alert" hidden></p>
+        <form id="joinForm" class="stack">
+          <label class="field">Nama panggilan
+            <input id="nameInput" maxlength="16" required autocomplete="nickname" placeholder="Misal: Rani">
+          </label>
+          <div id="lobbyPersona"></div>
+          <div class="join-actions" id="freshActions">
+            <button class="btn btn-main btn-big" type="submit" value="create">Buat room baru</button>
+            <div class="join-code">
+              <label class="field">Punya kode?
+                <input id="codeInput" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
+              </label>
+              <button class="btn btn-big" type="submit" value="join">Gabung</button>
+            </div>
+          </div>
+          <div class="join-actions" id="invitedActions" hidden>
+            <button class="btn btn-main btn-big" type="submit" value="invited">Masuk ke room <span id="invitedCode"></span></button>
+            <a href="/">Buat room sendiri saja</a>
+          </div>
+        </form>
+      </div>
+
+      <div class="booth-body" data-room>
+        <div class="tabs" role="tablist" aria-label="Loket">
+          <button role="tab" id="tabPick" aria-controls="panePick" aria-selected="true" type="button">Pilih lagu</button>
+          <button role="tab" id="tabLyrics" aria-controls="paneLyrics" aria-selected="false" tabindex="-1" type="button">Lirik</button>
+          <button role="tab" id="tabChat" aria-controls="paneChat" aria-selected="false" tabindex="-1" type="button">Obrolan<span class="dot" id="chatDot" hidden></span></button>
+        </div>
+        <div class="pane" id="panePick" role="tabpanel" aria-labelledby="tabPick"></div>
+        <div class="pane" id="paneLyrics" role="tabpanel" aria-labelledby="tabLyrics" hidden></div>
+        <div class="pane" id="paneChat" role="tabpanel" aria-labelledby="tabChat" hidden>
+          <ol class="chat" id="chat" aria-live="polite"></ol>
+          <p class="empty" id="chatEmpty">Belum ada yang teriak. Pesanmu muncul di sini dan di atas kepala personamu.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <dialog id="people" aria-labelledby="peopleTitle">
+    <div class="dialog-head">
+      <h2 id="peopleTitle">Yang lagi di sini</h2>
+      <button class="btn btn-small" type="button" data-close>Tutup</button>
+    </div>
+    <ul class="people" id="peopleList"></ul>
+    <label class="check" id="hostOnlyRow"><input type="checkbox" id="hostOnly"> Cuma host yang boleh jeda, geser waktu, dan ganti vibes</label>
+    <label class="check" id="lendRow" hidden><input type="checkbox" id="lend"> Teman tanpa Spotify boleh mencari lagu lewat akunku. Playlist dan lagu yang kusukai tetap tidak terlihat.</label>
+    <button class="btn" id="editPersona" type="button">Ubah personaku</button>
+  </dialog>
+
+  <dialog id="invite" aria-labelledby="inviteTitle">
+    <div class="dialog-head">
+      <h2 id="inviteTitle">Undang teman</h2>
+      <button class="btn btn-small" type="button" data-close>Tutup</button>
+    </div>
+    <div class="invite-link">
+      <input id="inviteLink" readonly aria-label="Link undangan">
+      <button class="btn btn-main" id="inviteCopy" type="button">Salin</button>
+    </div>
+    <p class="invite-reach" id="inviteReach"></p>
+    <button class="btn" id="shareToggle" type="button"></button>
+    <p class="invite-note">Link internet dibuat lewat Cloudflare dan berganti setiap kali dinyalakan. Siapa pun yang punya link-nya bisa masuk, jadi bagikan ke teman saja.</p>
+  </dialog>
+
+  <dialog id="loginPaste" aria-labelledby="loginPasteTitle">
+    <div class="dialog-head">
+      <h2 id="loginPasteTitle">Sambungkan Spotify</h2>
+      <button class="btn btn-small" type="button" data-close>Batal</button>
+    </div>
+    <ol class="steps">
+      <li>Buka Spotify di tab baru dan setujui izinnya.<br><a class="btn btn-spotify" id="loginOpen" target="_blank" rel="noopener">Buka Spotify</a></li>
+      <li>Setelah itu muncul halaman yang <strong>gagal dimuat</strong>. Itu memang normal. Salin alamat lengkapnya dari kolom alamat, yang berawalan <code id="loginPrefix"></code></li>
+      <li><label>Tempel di sini<input id="loginAddress" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:4000/callback?code=..."></label></li>
+    </ol>
+    <p class="alert" id="loginPasteError" role="alert" hidden></p>
+  </dialog>
+
+  <dialog id="persona" aria-labelledby="personaTitle">
+    <div class="dialog-head">
+      <h2 id="personaTitle">Personaku</h2>
+      <button class="btn btn-small btn-main" type="button" data-close>Selesai</button>
+    </div>
+    <canvas class="persona-preview" id="personaPreview" width="60" height="66" aria-hidden="true"></canvas>
+    <div id="roomPersona"></div>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <noscript>Jam Malam butuh JavaScript untuk berjalan.</noscript>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
