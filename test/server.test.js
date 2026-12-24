@@ -197,3 +197,13 @@ test('antrean habis: kaset berikutnya jalan sendiri, dan berhenti kalau dimatika
   await settle();
   assert.ok(ani.state.current, 'dinyalakan lagi: musik lanjut');
 });
+
+test('perangkat peserta terlihat oleh semua, dan kiriman ngawur tidak ikut tersebar', async () => {
+  const [ani, budi] = [client(), client()];
+  const { code } = await ani.emitWithAck('room:create');
+  const hello = (s, name, device) => s.emitWithAck('room:join', { code, name, key: `kunci-rahasia-${name}`.padEnd(20, '0'), look: {}, device });
+  await hello(ani, 'Ani', { type: 'mac', browser: 'Chrome', nama: 'MacBook rahasia' });
+  await hello(budi, 'Budi', { type: '<b>', browser: 'x' });
+  await settle();
+  assert.deepEqual(budi.state.users.map((u) => u.device), [{ type: 'mac', browser: 'Chrome' }, { type: 'lain', browser: null }]);
+});

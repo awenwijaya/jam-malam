@@ -12,6 +12,7 @@ Jalan di browser dan sebagai app Mac. Server Node.js kecil, tanpa database dan t
 ## Isinya
 
 - **Jam bareng.** Satu room untuk 12 orang, lagu berputar di detik yang sama di semua perangkat.
+- **Kelihatan bunyi di mana.** Semua peserta melihat lagunya sedang berbunyi di perangkat siapa.
 - **Giliran yang adil.** Yang memborong 10 lagu tidak menutup giliran orang lain.
 - **Persona yang ikut vibes.** 8 suasana, dari galau sampai koplo, masing-masing dengan gerakan dan latarnya sendiri.
 - **Karaoke.** Lirik terisi warna saat dinyanyikan, dan sampai 4 orang bisa memegang mic di panggung.
@@ -162,7 +163,8 @@ rekaman karaoke lagu itu di Spotify dan tetap memakai lirik lagu aslinya. Suara 
 
 **Privasi.** Login memakai PKCE. Token Spotify hanya disimpan di browser masing-masing dan tidak pernah
 dikirim ke server ini. Yang keluar ke iTunes, Deezer, dan LRCLIB hanya judul, nama artis, dan
-durasi lagu, dari server.
+durasi lagu, dari server. Peserta lain melihat nama panggilan, persona, dan jenis perangkatmu
+(misalnya "iPhone" atau "Chrome di Mac"), bukan nama perangkatnya.
 
 ## Struktur
 
@@ -183,7 +185,7 @@ public/js/stage.js      Pasar malam: latar, lantai, efek per suasana
 public/js/dancer.js     Penggambar persona per piksel
 public/js/moves.js      Koreografi (pose kunci tiap gerakan)
 public/js/chiptune.js   Synth & partitur kaset demo
-public/js/shared/       Dipakai server dan browser
+public/js/shared/       Dipakai server dan browser: persona, suasana, kaset demo, jenis perangkat
 mac/                    App Mac: Swift, ikon, dan build.sh
 docs/                   Gambar untuk README ini
 ```

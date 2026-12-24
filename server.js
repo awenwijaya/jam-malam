@@ -12,6 +12,7 @@ import { Tunnel, TunnelError } from './src/tunnel.js';
 import { cleanSong, cleanSearch, MAX_SEARCH_OFFSET } from './src/song.js';
 import { lookup, buildVibe, rememberVibe } from './src/vibe.js';
 import { cleanLook } from './public/js/shared/look.js';
+import { cleanDevice } from './public/js/shared/device.js';
 import { MOODS, BPM_MIN, BPM_MAX } from './public/js/shared/moods.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -366,7 +367,7 @@ io.on('connection', (socket) => {
     const isNew = !member;
     if (isNew) member = target.addUser({ id, name, look: cleanLook(payload?.look) });
     clearTimeout(member.leaveTimer);
-    Object.assign(member, { name, look: cleanLook(payload?.look), online: true, socketId: socket.id });
+    Object.assign(member, { name, look: cleanLook(payload?.look), device: cleanDevice(payload?.device), online: true, socketId: socket.id });
     clearTimeout(target.cleanupTimer);
 
     room = target;

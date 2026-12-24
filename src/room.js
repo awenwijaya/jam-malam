@@ -181,7 +181,7 @@ export class Room {
       code: this.code,
       hostId: this.hostId,
       settings: this.settings,
-      users: [...this.users.values()].map(({ id, name, look, online, audio, lends, joinedAt }) => ({ id, name, look, online, audio, lends, joinedAt })),
+      users: [...this.users.values()].map(({ id, name, look, device, online, audio, lends, joinedAt }) => ({ id, name, look, device, online, audio, lends, joinedAt })),
       lenderId: this.lender()?.id ?? null,
       queue: this.queue,
       upNext: this.settings.autoplay && !this.queue.length ? this.radio[0] ?? null : null,

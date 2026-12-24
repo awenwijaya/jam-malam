@@ -116,6 +116,7 @@ export class Stage {
       p.nameEl.textContent = info.name;
       p.el.classList.toggle('is-you', Boolean(info.you));
       p.el.classList.toggle('is-away', !p.online);
+      p.el.classList.toggle('is-loud', Boolean(info.loud));
     }
     this.seat();
   }

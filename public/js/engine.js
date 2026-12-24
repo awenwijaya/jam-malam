@@ -16,6 +16,7 @@ export class Engine extends EventTarget {
     this.current = null;
     this.playback = { playing: false, positionMs: 0, updatedAt: 0 };
     this.muted = false;
+    this.volume = 1;
     this.loaded = null; // id lagu yang sudah kita perintahkan ke Spotify
     this.problem = '';
     this.taken = false; // Spotify sedang dipakai di perangkat lain
@@ -79,8 +80,10 @@ export class Engine extends EventTarget {
   }
 
   setVolume(v) {
+    this.volume = v;
     this.chip.setVolume(v);
     this.spotify.setVolume(v);
+    this.changed();
   }
 
   async unlock() {
@@ -103,7 +106,7 @@ export class Engine extends EventTarget {
 
   /** Sumber suara yang benar-benar terdengar di browser ini. */
   get audio() {
-    if (!this.current || this.muted) return 'senyap';
+    if (!this.current || this.muted || this.needsTap || this.volume === 0) return 'senyap';
     if (this.current.source === 'demo') return 'demo';
     return this.spotify.status === 'siap' && !this.problem && !this.taken ? 'spotify' : 'senyap';
   }

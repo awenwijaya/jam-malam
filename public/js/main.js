@@ -2,6 +2,7 @@ import { $, h, fmtTime, toast, artwork } from './dom.js';
 import { Spotify } from './spotify.js';
 import { Engine } from './engine.js';
 import { Stage } from './stage.js';
+import { detectDevice, deviceLabel } from './shared/device.js';
 import { Picker } from './picker.js';
 import { Lyrics } from './lyrics.js';
 import { personaEditor } from './persona.js';
@@ -11,7 +12,7 @@ import { EMOTES, emoteCanvas } from './emotes.js';
 import { MOODS, BPM_MIN, BPM_MAX } from './shared/moods.js';
 import { cleanLook, randomLook } from './shared/look.js';
 import { analyze } from './beat.js';
-import { tellMac } from './mac.js';
+import { inMacApp, tellMac } from './mac.js';
 
 const PROFILE_KEY = 'jm.profile';
 const SESSION_KEY = 'jm.key';
@@ -151,7 +152,8 @@ function connected() {
 
 async function join(code) {
   let key = sessionStorage.getItem(SESSION_KEY) ?? newKey();
-  const hello = () => call('room:join', { code, key, name: profile.name, look: profile.look });
+  const device = detectDevice(navigator.userAgent, { touchPoints: navigator.maxTouchPoints, inApp: inMacApp });
+  const hello = () => call('room:join', { code, key, name: profile.name, look: profile.look, device });
   let res = await hello();
   if (res.duplicate) {
     // Tab hasil "duplikat" membawa kunci yang sama: jadikan orang baru.
@@ -258,7 +260,7 @@ function onState(next) {
   tellMac(next);
   paintInvite();
   engine.update(next);
-  stage.setPeople(next.users.map((u) => ({ ...u, you: u.id === me })));
+  stage.setPeople(next.users.map((u) => ({ ...u, you: u.id === me, loud: next.playback.playing && isLoud(u) })));
   document.body.toggleAttribute('data-karaoke', next.settings.karaoke);
   lyrics.setSong(next.current, next.settings.karaoke);
   paintKaraoke();
@@ -281,7 +283,23 @@ function paintStageSong() {
   $('sceneHint').hidden = Boolean(song);
 }
 
+const isLoud = (u) => u.online && u.audio !== 'senyap';
+const MAX_WHERE = 3;
+
+/** Di perangkat siapa saja lagunya berbunyi, terlihat oleh semua peserta. */
+function paintWhere() {
+  const places = state.users.filter(isLoud).map((u) => `${u.id === me ? 'perangkatmu' : u.name} (${deviceLabel(u.device)})`);
+  const rest = places.length - MAX_WHERE;
+  const el = $('deckWhere');
+  el.hidden = !state.current;
+  el.classList.toggle('is-quiet', !places.length || !state.playback.playing);
+  el.textContent = !places.length ? 'Belum berbunyi di perangkat siapa pun'
+    : `${state.playback.playing ? 'Berbunyi di' : 'Dijeda di'} ${places.slice(0, MAX_WHERE).join(', ')}${rest > 0 ? `, dan ${rest} lagi` : ''}`;
+  el.title = places.join(', ');
+}
+
 function paintDeck() {
+  paintWhere();
   const song = state.current;
   const allowed = Boolean(song) && canControl();
   $('deckTitle').textContent = song?.title ?? 'Belum ada lagu';
@@ -388,7 +406,7 @@ function paintPeople() {
   $('peopleList').replaceChildren(...state.users.map((u) => h('li', {}, head(u.look),
     h('span.people-text', {},
       h('strong', {}, u.name, u.id === me ? ' (kamu)' : ''),
-      h('span', {}, [u.id === state.hostId && 'host', u.online ? AUDIO_LABEL[u.audio] : 'sedang terputus', u.id === state.lenderId && 'akunnya dipakai mencari'].filter(Boolean).join(', '))),
+      h('span', {}, [u.id === state.hostId && 'host', u.online ? `${AUDIO_LABEL[u.audio]}, ${deviceLabel(u.device)}` : 'sedang terputus', u.id === state.lenderId && 'akunnya dipakai mencari'].filter(Boolean).join(', '))),
     isHost() && u.id !== me && u.online && h('button.btn.btn-small', { type: 'button', onclick: () => send('room:host', { userId: u.id }) }, 'Jadikan host'))));
   $('hostOnly').checked = state.settings.hostOnly;
   $('hostOnly').disabled = !isHost();
