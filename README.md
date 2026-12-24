@@ -22,10 +22,15 @@ Jalan di browser dan sebagai app Mac. Server Node.js kecil, tanpa database dan t
 - **Kelihatan bunyi di mana.** Semua peserta melihat lagunya sedang berbunyi di perangkat siapa.
 - **Giliran yang adil.** Yang memborong 10 lagu tidak menutup giliran orang lain.
 - **Persona yang ikut vibes.** 8 suasana, dari galau sampai koplo, masing-masing dengan gerakan dan latarnya sendiri.
+- **Enam lokasi joget.** Pasar malam, pantai, atap gedung, kemah di gunung, kelab malam, atau luar angkasa.
+- **Joget kompak.** Satu orang memimpin, yang lain mengikuti gerakannya.
 - **Karaoke.** Lirik terisi warna saat dinyanyikan, dan sampai 4 orang bisa memegang mic di panggung.
-- **Lanjut otomatis.** Antrean habis? Lagu yang mirip menyambung sendiri.
+- **Mode TV.** Panggung dan lirik sepenuh layar, dengan kode QR supaya teman tinggal pindai.
+- **Lanjut otomatis.** Antrean habis? Lagu yang mirip menyambung sendiri, dan kalian bisa mengarahkannya.
+- **Rekap malam ini.** Lagu yang diputar, lagu paling rame, dan siapa DJ malam ini.
 - **Teman tanpa Spotify tetap ikut.** Mereka memilih lagu lewat akun pembuat room.
-- **Undang dari mana saja.** Link Wi-Fi, atau link internet lewat Cloudflare.
+- **Undang dari mana saja.** Link Wi-Fi, link internet sementara, atau link tetap yang alamatnya selalu sama.
+- **Room tidak hilang.** Tutup app, buka lagi besok, lalu lanjutkan antreannya.
 
 ## Tampilan
 
@@ -34,6 +39,12 @@ Jalan di browser dan sebagai app Mac. Server Node.js kecil, tanpa database dan t
 | ![Room dengan enam persona joget, antrean lagu, dan hasil pencarian](docs/room.png) | ![Dua orang bernyanyi di panggung dengan papan lirik di bawahnya](docs/karaoke.png) |
 | **Lanjut otomatis** | **Bikin persona** |
 | ![Suasana galau dengan hujan, dan lagu lanjutan yang sudah disiapkan](docs/lanjut.png) | ![Lobi tempat memilih rambut, baju, dan aksesori persona](docs/lobi.png) |
+| **Mode TV** | **Rekap malam ini** |
+| ![Panggung sepenuh layar dengan lirik besar dan kode QR](docs/tv.png) | ![Daftar lagu malam ini dan pemenang DJ malam ini](docs/rekap.png) |
+
+Satu room, enam lokasi. Warna dan efeknya tetap mengikuti lagunya:
+
+![Pasar malam, pantai, atap gedung, kemah di gunung, kelab malam, dan luar angkasa](docs/lokasi.png)
 
 <details>
 <summary>Di HP</summary>
@@ -80,7 +91,7 @@ App Swift ini menyalakan servernya sendiri (jadi tidak perlu Terminal), punya me
 lagu yang diputar di menu bar. Musik tetap jalan saat jendelanya ditutup. Tampilannya memakai halaman web yang sama
 lewat WebKit, karena Spotify tidak punya SDK pemutar native untuk Mac.
 
-- Pintasan: `⌘P` jeda, `⌘→` lewati, `⌘K` karaoke, `⌘I` undang, `⌘L` gabung lewat link.
+- Pintasan: `⌘P` jeda, `⌘→` lewati, `⌘K` karaoke, `⌘T` Mode TV, `⌘I` undang, `⌘L` gabung lewat link.
 - Butuh macOS 14 dan Node.js. Tanpa Node.js, app tetap bisa dipakai untuk **Room > Gabung lewat Link**.
 - Login Spotify dibuka di browser bawaan, lalu kembali ke app lewat `jammalam://callback`.
 - Kalau server sudah menyala di port 4000 (`npm start`), app memakai yang itu.
@@ -92,15 +103,19 @@ lewat WebKit, karena Spotify tidak punya SDK pemutar native untuk Mac.
 
 Buka room dari komputer yang menjalankan Jam Malam (`http://127.0.0.1:4000` atau app Mac), lalu klik **Undang**.
 
-| | Link Wi-Fi | Link internet |
-| --- | --- | --- |
-| Bentuknya | `http://192.168.x.x:4000/r/KODE` | `https://kata-acak.trycloudflare.com/r/KODE` |
-| Bisa dibuka dari | Wi-Fi yang sama | Mana saja |
-| Pilih lagu, joget, karaoke, chat | Ya, tanpa login | Ya, tanpa login |
-| Login dan mendengar lewat Spotify sendiri | **Tidak bisa** | Bisa, butuh Premium |
+| | Link Wi-Fi | Link internet | Link tetap |
+| --- | --- | --- | --- |
+| Bentuknya | `http://192.168.x.x:4000/r/KODE` | `https://kata-acak.trycloudflare.com/r/KODE` | `https://nama-mac.xxxx.ts.net/r/KODE` |
+| Bisa dibuka dari | Wi-Fi yang sama | Mana saja | Mana saja |
+| Alamatnya | Ikut jaringan | Baru setiap dinyalakan | Selalu sama |
+| Yang dibutuhkan | Tidak ada | `cloudflared`, tanpa akun | Tailscale dan akunnya |
+| Pilih lagu, joget, karaoke, chat | Ya, tanpa login | Ya, tanpa login | Ya, tanpa login |
+| Login dan mendengar lewat Spotify sendiri | **Tidak bisa** | Bisa, butuh Premium | Bisa, butuh Premium |
 
 Spotify hanya mengizinkan login dari alamat `https` atau `127.0.0.1`, jadi teman yang mau mendengar di
-perangkatnya sendiri harus memakai link internet.
+perangkatnya sendiri harus memakai link internet atau link tetap.
+
+Di ruangan yang sama, cara tercepat adalah **Mode TV**: teman memindai kode QR di layar.
 
 **Membuat link internet.** Klik **Buat link internet**, tunggu sampai alamatnya berubah, lalu **Salin**.
 Butuh `cloudflared` (`brew install cloudflared`), tanpa akun.
@@ -119,9 +134,24 @@ Butuh `cloudflared` (`brew install cloudflared`), tanpa akun.
 3. Muncul halaman `http://127.0.0.1:4000/callback?...` yang gagal dimuat. Itu normal, karena alamat sementara
    tidak bisa didaftarkan sebagai Redirect URI. Salin alamat lengkapnya, lalu tempel di Jam Malam.
 
-**Alamat tetap.** Kalau punya domain, tunnel bernama, atau hosting Node.js dengan WebSocket, isi
-`PUBLIC_URL=https://alamat-kamu` di `.env` dan daftarkan `https://alamat-kamu/callback` di Dashboard.
-Login teman jadi langsung, tanpa menyalin alamat.
+**Membuat link tetap.** Memakai [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel), tersedia di paket gratisnya.
+
+1. Pasang Tailscale, login, lalu nyalakan.
+2. Klik **Undang > Buat link tetap**. Pertama kali, Tailscale meminta persetujuanmu lewat halaman web.
+   Alamat barunya bisa butuh sampai 10 menit sebelum terbuka dari luar.
+3. Supaya teman bisa login Spotify langsung tanpa menyalin alamat, daftarkan alamat `https://.../callback` yang
+   tampil di situ ke Dashboard Spotify, lalu centang **Sudah kudaftarkan**. Cukup sekali.
+
+Sama seperti link internet, link ini hanya hidup selama Jam Malam menyala, dan siapa pun yang punya link-nya bisa masuk.
+Alamatnya memuat nama komputermu di Tailscale dan tercatat di daftar sertifikat publik, jadi ganti dulu namanya kalau
+terlalu pribadi.
+
+**Punya domain sendiri?** Isi `PUBLIC_URL=https://alamat-kamu` di `.env` dan daftarkan `https://alamat-kamu/callback`
+di Dashboard. Cocok untuk tunnel bernama atau hosting Node.js dengan WebSocket.
+
+**Mengatur siapa yang masuk.** Host bisa **mengunci room** dan **mengeluarkan peserta** lewat daftar peserta.
+Mengeluarkan orang sekaligus mengunci room, supaya ia tidak masuk lagi sebagai orang baru. Yang sudah pernah
+masuk tetap bisa kembali.
 
 ## Tanya jawab
 
@@ -140,6 +170,9 @@ gratis, tidak ada iklan juga.
 **Lanjut otomatisnya sama dengan algoritma Spotify?**
 Tidak persis. API rekomendasinya ditutup untuk aplikasi baru, jadi kebanyakan lagunya datang dari pencarian
 lagu mirip. Rinciannya ada di [Cara kerja](#cara-kerja).
+
+**App-nya tertutup di tengah lagu. Antreannya hilang?**
+Tidak. Buka lagi Jam Malam, lalu pilih room terakhirmu di halaman depan. Lagunya menunggu dalam keadaan jeda.
 
 **Tidak mau repot dengan Spotify dulu?**
 Putar **kaset demo**. Bunyinya dibuat di browser, jadi terdengar di semua perangkat tanpa akun.
@@ -171,6 +204,19 @@ dipanggil langsung. Urutannya: (1) lagu yang sudah disiapkan Spotify di pemutar 
 kalau ada; (2) radio artis dari Deezer, dicocokkan ke katalog Spotify, satu lagu per artis; (3) lagu lain
 dari artis yang sama. Yang sudah diputar tidak diulang, dan pilihan orang selalu didahulukan. Butuh satu
 peserta yang meminjamkan akun Spotify-nya. Bisa dimatikan di bagian Antrean.
+
+Arahnya bisa diatur bersama. **Perbanyak yang mirip** membuat lagu lanjutan condong ke lagu itu, dan **Jangan lagi** pada
+lagu lanjutan menyingkirkan lagu itu beserta artisnya, kecuali ada yang memilih sendiri lagu dari artis itu.
+
+**Lokasi.** Menu **Lokasi** di pojok panggung berlaku untuk satu room. Lokasi hanya mengganti pemandangannya, sedangkan
+langit, lantai, dan efek tetap dari vibes lagu. Kalau pemutaran diatur host, hanya host yang bisa memindahkan.
+
+**Joget kompak.** Klik **Pimpin joget**, dan persona semua orang mengikuti gerakan yang kamu pilih sampai kamu berhenti.
+
+**Mode TV.** Tombol **Mode TV** atau `F` untuk masuk, `Esc` untuk keluar. Layar dijaga supaya tidak mati selama mode ini.
+
+**Rekap.** Lagu dihitung kalau berputar minimal 30 detik atau separuh durasinya. DJ malam ini adalah yang lagunya paling
+banyak dapat emote dari orang lain; emote untuk lagu sendiri tidak dihitung.
 
 **Titip cari.** Peserta yang belum login (atau akunnya belum didaftarkan) mencari lewat akun pembuat room.
 Permintaannya diteruskan ke browser pembuat room, yang mencari lalu mengirim balik hasilnya. Hanya
@@ -210,6 +256,12 @@ dikirim ke server ini. Yang keluar ke iTunes, Deezer, dan LRCLIB hanya judul, na
 durasi lagu, dari server. Peserta lain melihat nama panggilan, persona, dan jenis perangkatmu
 (misalnya "iPhone" atau "Chrome di Mac"), bukan nama perangkatnya.
 
+**Simpanan.** Room yang sudah pernah memutar lagu disimpan di komputer yang menjalankan server, dalam satu berkas JSON:
+antrean, riwayat lagu, pengaturan, serta nama dan persona peserta. Token Spotify tidak ikut. Room dihapus 3 hari
+setelah kosong; room yang belum pernah memutar lagu dihapus setelah 10 menit. Letaknya di
+`~/Library/Application Support/Jam Malam` (macOS), `%APPDATA%\Jam Malam` (Windows), atau `~/.local/share/jam-malam`
+(Linux), dan bisa dipindah dengan `DATA_DIR`.
+
 ## Struktur
 
 ```
@@ -217,7 +269,8 @@ server.js               Express + Socket.IO: room, izin, timer lagu, vibes
 src/room.js             Logika room murni: giliran, suara, posisi lagu
 src/vibe.js             Pencarian genre & cuplikan, pencocokan lagu
 src/lyrics.js           Pencarian lirik dan pembaca format LRC
-src/tunnel.js           Link internet sementara lewat cloudflared
+src/tunnel.js           Link internet: sementara (cloudflared) dan tetap (Tailscale)
+src/store.js            Menyimpan room ke berkas
 src/autoplay.js         Memilih lagu lanjutan saat antrean habis
 src/song.js             Validasi data lagu dari klien
 public/js/main.js       Perekat antarmuka
@@ -225,17 +278,19 @@ public/js/engine.js     Penyelaras suara dengan jam room
 public/js/spotify.js    Login, katalog, dan pemutar Spotify
 public/js/mac.js        Jembatan ke app Mac
 public/js/lyrics.js     Papan karaoke dan tab Lirik
-public/js/stage.js      Pasar malam: latar, lantai, efek per suasana
+public/js/stage.js      Panggung: langit, lantai, efek per suasana
+public/js/venues.js     Pemandangan tiap lokasi joget
+public/js/tv.js         Mode TV dan kode QR
+public/js/recap.js      Rekap malam ini
 public/js/dancer.js     Penggambar persona per piksel
 public/js/moves.js      Koreografi (pose kunci tiap gerakan)
 public/js/chiptune.js   Synth & partitur kaset demo
-public/js/shared/       Dipakai server dan browser: persona, suasana, kaset demo, jenis perangkat
+public/js/shared/       Dipakai server dan browser: persona, suasana, lokasi, kaset demo, jenis perangkat, kode QR
 mac/                    App Mac: Swift, ikon, dan build.sh
 docs/                   Gambar untuk README ini
 ```
 
 Menambah gerakan: tulis pose kuncinya di `moves.js`, lalu daftarkan di `shared/moods.js`.
+Menambah lokasi: gambar pemandangannya di `venues.js`, lalu beri nama di `shared/venues.js`.
 
 Tes: `npm test`. Tesnya tidak memakai akun Spotify sungguhan, jadi login dan pemutaran perlu dicoba sendiri.
-
-Room disimpan di memori, jadi hilang saat server dimatikan atau 10 menit setelah kosong.

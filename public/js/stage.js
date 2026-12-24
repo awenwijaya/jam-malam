@@ -1,9 +1,11 @@
-// Pasar malam: latar, lampu, lantai joget, dan semua persona. Digambar di kanvas kecil
+// Panggung: latar tiap lokasi, lampu, lantai joget, dan semua persona. Digambar di kanvas kecil
 // lalu diperbesar bilangan bulat, jadi satu piksel selalu benar-benar kotak.
 import { Sprite, W as SW, H as SH, OX, OY } from './dancer.js';
 import { hash, choreograph, STEPS_PER_BEAT } from './moves.js';
 import { MOODS } from './shared/moods.js';
 import { emoteCanvas } from './emotes.js';
+import { DEFAULT_VENUE } from './shared/venues.js';
+import { VENUE_ART } from './venues.js';
 
 const FRAME_MS = 1000 / 24;
 const TARGET_HEIGHT = 178;
@@ -37,6 +39,8 @@ const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const frac = (v) => v - Math.floor(v);
+/** Bulan duduk di antara tiang panggung dan pojok kanan, tempat pilihan lokasi dan kartu QR. */
+const moonX = (w, mast) => Math.round(Math.max(w * 0.74, mast + 12));
 
 export class Stage {
   /** @param position fungsi yang mengembalikan posisi lagu (ms) saat ini, sudah tersinkron */
@@ -47,6 +51,8 @@ export class Stage {
     this.position = position;
     this.people = new Map();
     this.song = null;
+    this.setVenue(DEFAULT_VENUE);
+    this.dance = null; // { leaderId, move } saat joget kompak
     this.particles = [];
     this.floats = [];
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -134,6 +140,34 @@ export class Stage {
     this.seat();
   }
 
+  setVenue(id) {
+    if (this.venueId === id) return;
+    this.venueId = id;
+    this.venue = VENUE_ART[id] ?? VENUE_ART[DEFAULT_VENUE];
+    this.backdrop = null;
+    this.particles = [];
+  }
+
+  /** Warna dan efek dari vibes, disesuaikan dengan lokasinya. */
+  scene() {
+    const scene = SCENES[this.sceneId ?? 'sepi'];
+    return { ...scene, fx: this.venue.swap?.[scene.fx] ?? scene.fx };
+  }
+
+  soil(scene) {
+    const [color, amount] = this.venue.soil;
+    return mix(rgb(scene.sky[1]), color, amount);
+  }
+
+  setDance(dance) {
+    this.dance = dance?.leaderId ? dance : null;
+    for (const p of this.people.values()) {
+      if (this.dance) p.chosen = null;
+      p.el.classList.toggle('is-lead', p.id === this.dance?.leaderId);
+    }
+    this.seat();
+  }
+
   say(id, text) {
     const p = this.people.get(id);
     if (!p) return;
@@ -177,12 +211,19 @@ export class Stage {
     const rows = Math.max(1, Math.ceil(floor.length / maxPerRow));
     const perRow = Math.ceil(floor.length / rows);
     const gap = Math.min(54, (this.w - 16) / (perRow + (rows > 1 ? 0.5 : 0)));
+    // Pemimpin joget berdiri di tengah baris depan, supaya gerakannya terlihat semua.
+    const lead = floor.findIndex((p) => p.id === this.dance?.leaderId);
+    if (lead !== -1) {
+      const middle = Math.floor((Math.min(perRow, floor.length) - 1) / 2);
+      floor.splice(middle - (rows > 1 ? 0 : middle % 2), 0, ...floor.splice(lead, 1));
+    }
     // Baris paling belakang tetap harus menginjak lantai, tidak naik ke panggung.
     const depth = rows > 1 ? Math.min(28, (this.h - 15 - this.floorTop - 10) / (rows - 1)) : 0;
     floor.forEach((p, i) => {
       const row = Math.floor(i / perRow);
       const inRow = rows > 1 ? perRow : floor.length;
       const col = i % perRow;
+      p.col = col;
       const shift = rows > 1 ? (row % 2 ? -0.25 : 0.25) : 0;
       p.tx = Math.round(this.cx + (col - (inRow - 1) / 2 + shift) * gap);
       p.ty = Math.round(this.h - 15 - (rows > 1 ? row * depth : (col % 2) * 9));
@@ -244,7 +285,7 @@ export class Stage {
       const lit = this.song?.playing ? (pick % 5 < 2 ? 0.45 + pulse * 0.55 : 0.38) : 0.5;
       table[i] = pack(mix(dark, tiles[(pick >>> 4) % tiles.length], lit));
     }
-    const soil = mix(rgb(scene.sky[1]), [20, 16, 24], 0.55);
+    const soil = this.soil(scene);
     table[0] = pack(soil);
     table[1] = pack(mix(dark, [0, 0, 0], 0.25));
     table[255] = pack(mix(dark, rgb(scene.light), 0.75));
@@ -261,7 +302,8 @@ export class Stage {
     c.height = this.h;
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(w, ground + 12);
-    const stops = scene.sky.map(rgb);
+    const { venue } = this;
+    const stops = venue.sky ? venue.sky(scene.sky.map(rgb)) : scene.sky.map(rgb);
     const levels = 9;
     for (let y = 0; y < img.height; y++) {
       for (let x = 0; x < w; x++) {
@@ -277,31 +319,33 @@ export class Stage {
       ctx.fillRect(Math.round(x), Math.round(y), pw, ph);
     };
 
-    for (let i = 0; i < w / 5; i++) {
+    for (let i = 0; i < (w / 5) * venue.stars; i++) {
       const r = hash(`bintang${i}`);
       px(r % w, (r >>> 10) % Math.round(ground * 0.6), 1, 1, i % 6 ? 'rgba(255,246,230,.45)' : '#fff6e6');
     }
     // Bulan sabit
-    const mx = Math.round(w * 0.8);
+    const mx = moonX(w, this.cx + this.deck.w / 2);
     const my = Math.round(ground * 0.2);
-    for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) {
+    if (venue.moon) for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) {
       if (x * x + y * y <= 64 && (x + 4) ** 2 + (y + 2) ** 2 > 49) px(mx + x, my + y, 1, 1, '#fff1d6');
     }
-    // Deretan rumah & pohon di kejauhan
-    const far = `rgb(${mix(stops[1], [8, 10, 20], 0.55).map(Math.round)})`;
-    for (let x = -4, i = 0; x < w; i++) {
-      const r = hash(`rumah${i}`);
-      const bw = 12 + (r % 14);
-      const bh = 7 + ((r >>> 5) % 15);
-      px(x, ground - bh, bw, bh + 12, far);
-      if (r % 3 === 0) for (let k = 0; k < bw / 2; k++) px(x + k, ground - bh - k / 2, bw - k * 2, 1, far);
-      for (let k = 0; k < 3; k++) if ((r >>> (8 + k)) % 3 === 0) px(x + 3 + k * 4, ground - bh + 4, 2, 2, '#ffc83d');
-      x += bw + ((r >>> 12) % 4);
-    }
-    this.tent(px, w * 0.83, ground + 8, 46, 34, '#e8403a', '#fff1d6');
-    this.tent(px, w * 0.985, ground + 8, 34, 25, '#1fb8a6', '#fff1d6');
-    this.tent(px, w * 0.02, ground + 8, 30, 22, '#ffc83d', '#fff1d6');
-    px(0, ground + 8, w, this.h, `rgb(${mix(rgb(scene.sky[1]), [20, 16, 24], 0.55).map(Math.round)})`);
+    venue.paint({
+      px, w, h: this.h, ground, scene, stops, moon: mx,
+      tent: (...args) => this.tent(px, ...args),
+      line: (x0, y0, x1, y1, color) => {
+        const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+        for (let i = 0; i <= n; i++) px(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, 1, 1, color);
+      },
+      /** Bola per piksel: color(x, y) dari pusatnya, sisi kanan bawah lebih gelap. */
+      disc: (cx, cy, radius, color, shade) => {
+        for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++) {
+          if (x * x + y * y > radius * radius) continue;
+          px(cx + x, cy + y, 1, 1, color(x, y));
+          if ((x + radius * 0.35) ** 2 + (y + radius * 0.35) ** 2 > (radius * 1.02) ** 2) px(cx + x, cy + y, 1, 1, `rgba(0,0,0,${shade})`);
+        }
+      },
+    });
+    px(0, ground + 8, w, this.h, `rgb(${this.soil(scene).map(Math.round)})`);
     return c;
   }
 
@@ -326,15 +370,16 @@ export class Stage {
   draw(t, dt) {
     if (!this.w) return;
     const { ctx } = this;
-    const scene = SCENES[this.sceneId ?? 'sepi'];
+    const scene = this.scene();
     const beat = this.beat();
     const playing = Boolean(this.song?.playing);
     const pulse = playing && !this.calm.matches ? Math.round((1 - frac(beat)) ** 1.6 * 4) / 4 : 0.35;
 
     this.backdrop ??= this.buildBackdrop(scene);
     ctx.drawImage(this.backdrop, 0, 0);
-    this.ferris(t, beat, playing);
-    this.bulbs(beat, playing, scene);
+    this.venue.animate(this, { t, beat, pulse, playing, scene });
+    if (this.venue.bulbs) this.bulbs(beat, playing);
+    if (scene.fx === 'umbul') this.flags(beat);
     this.drawFloor(scene, beat, pulse);
     this.effectsBehind(scene, beat, pulse, playing);
     this.platform(scene, beat, pulse, playing);
@@ -390,7 +435,7 @@ export class Stage {
     this.rect(cx - 1, cy - 1, 3, 3, '#ffc83d');
   }
 
-  bulbs(beat, playing, scene) {
+  bulbs(beat, playing) {
     const colors = ['#ffc83d', '#e8403a', '#1fb8a6', '#fff1d6'];
     const mastL = this.cx - this.deck.w / 2;
     const mastR = this.cx + this.deck.w / 2;
@@ -418,13 +463,14 @@ export class Stage {
         }
       }
     });
-    if (scene.fx === 'umbul') {
-      const flags = ['#e8403a', '#ffc83d', '#6fae3c', '#fff1d6'];
-      for (let i = 0; i * 11 < this.w; i++) {
-        const x = i * 11;
-        const y = 46 + Math.sin((x / this.w) * Math.PI) * -10 + Math.sin(beat * Math.PI + i) * 1.2;
-        for (let j = 0; j < 6; j++) this.rect(x + j / 2, y + j, 7 - j, 1, flags[i % 4]);
-      }
+  }
+
+  flags(beat) {
+    const colors = ['#e8403a', '#ffc83d', '#6fae3c', '#fff1d6'];
+    for (let i = 0; i * 11 < this.w; i++) {
+      const x = i * 11;
+      const y = 46 + Math.sin((x / this.w) * Math.PI) * -10 + Math.sin(beat * Math.PI + i) * 1.2;
+      for (let j = 0; j < 6; j++) this.rect(x + j / 2, y + j, 7 - j, 1, colors[i % 4]);
     }
   }
 
@@ -543,8 +589,10 @@ export class Stage {
       if (p.chosen && beat > p.chosen.until) p.chosen = null;
       const moves = MOODS[this.song.mood].moves;
       const block = Math.floor(danceBeat / 8);
-      move = p.chosen?.move ?? (star && (this.song.karaoke || block % 2 === 0) ? 'nyanyi' : choreograph(moves, p.id, this.song.id, danceBeat));
+      if (this.dance && !(star && this.song.karaoke)) move = this.dance.move ?? choreograph(moves, this.dance.leaderId, this.song.id, danceBeat);
+      else move = p.chosen?.move ?? (star && (this.song.karaoke || block % 2 === 0) ? 'nyanyi' : choreograph(moves, p.id, this.song.id, danceBeat));
       step = Math.floor(danceBeat * STEPS_PER_BEAT);
+      if (move === 'ombak') step -= (p.col ?? 0) * 2; // merambat dari kiri ke kanan
       if (this.calm.matches) step = Math.floor(danceBeat) * STEPS_PER_BEAT;
     }
     const x = Math.round(p.x);

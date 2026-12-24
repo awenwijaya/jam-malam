@@ -47,7 +47,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard server.isOurs, let room, room.people > 1 else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Tutup Jam Malam?"
-        alert.informativeText = "Masih ada \(room.people) orang di room. Room ini berjalan di Mac-mu, jadi akan bubar kalau app ditutup."
+        alert.informativeText = "Masih ada \(room.people) orang di room. Room ini berjalan di Mac-mu, jadi mereka terputus kalau app ditutup. Room-nya disimpan dan bisa dilanjutkan nanti."
         alert.addButton(withTitle: "Tutup")
         alert.addButton(withTitle: "Batal")
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
@@ -97,14 +97,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         status.button?.title = song.map { " " + ($0.title.count > 24 ? $0.title.prefix(23) + "…" : $0.title) } ?? ""
         status.menu?.items.first?.title = song.map { "\($0.title) · \($0.artist)" } ?? info.map { "Room \($0.code), \($0.people) orang" } ?? "Belum di room"
 
-        // Karaoke: orang menatap layar tanpa menyentuh Mac. Link internet: Mac yang tidur berarti room-nya putus.
+        // Karaoke dan Mode TV: orang menatap layar tanpa menyentuh Mac. Link internet: Mac yang tidur berarti room-nya putus.
         let singing = info?.karaoke == true && info?.playing == true
+        let watching = singing || info?.tv == true
         let hosting = info?.shared == true && server.isOurs
-        let wanted: ProcessInfo.ActivityOptions? = singing ? [.idleDisplaySleepDisabled, .userInitiated]
+        let wanted: ProcessInfo.ActivityOptions? = watching ? [.idleDisplaySleepDisabled, .userInitiated]
             : hosting ? [.idleSystemSleepDisabled, .userInitiated] : nil
         guard wanted != awake?.options else { return }
         if let activity = awake { ProcessInfo.processInfo.endActivity(activity.token) }
-        awake = wanted.map { ($0, ProcessInfo.processInfo.beginActivity(options: $0, reason: singing ? "Karaoke Jam Malam" : "Room Jam Malam sedang dibagikan")) }
+        awake = wanted.map { ($0, ProcessInfo.processInfo.beginActivity(options: $0, reason: watching ? "Jam Malam sedang ditonton" : "Room Jam Malam sedang dibagikan")) }
     }
 
     private func show(_ error: Error, retry: @escaping () -> Void) {
@@ -169,6 +170,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func togglePlay(_ sender: Any?) { web.click("toggle") }
     @objc func skip(_ sender: Any?) { web.click("skip") }
     @objc func toggleKaraoke(_ sender: Any?) { web.click("karaoke") }
+    @objc func toggleTv(_ sender: Any?) {
+        showWindow(nil)
+        web.click(room?.tv == true ? "tvExit" : "tv")
+    }
+    @objc func showRecap(_ sender: Any?) {
+        showWindow(nil)
+        web.click("openRecap")
+    }
     @objc func toggleMute(_ sender: Any?) { web.click("mute") }
     @objc func invite(_ sender: Any?) {
         showWindow(nil)
@@ -204,7 +213,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(toggleKaraoke):
             item.state = room?.karaoke == true ? .on : .off
             return room != nil
-        case #selector(invite), #selector(toggleMute): return room != nil
+        case #selector(toggleTv):
+            item.state = room?.tv == true ? .on : .off
+            return room != nil
+        case #selector(invite), #selector(toggleMute), #selector(showRecap): return room != nil
         default: return true
         }
     }
@@ -231,7 +243,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ]),
             ("Room", [
                 entry("Halaman Awal", #selector(goHome), "n"), entry("Gabung lewat Link…", #selector(joinByLink), "l"),
-                entry("Undang Teman…", #selector(invite), "i"), .separator(),
+                entry("Undang Teman…", #selector(invite), "i"), entry("Rekap Malam Ini", #selector(showRecap)), .separator(),
                 system("Tutup Jendela", #selector(NSWindow.performClose), "w"),
             ]),
             ("Edit", [
@@ -246,7 +258,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ("Tampilan", [
                 entry("Muat Ulang", #selector(reload), "r"), .separator(),
                 entry("Perbesar", #selector(zoomIn), "+"), entry("Perkecil", #selector(zoomOut), "-"), entry("Ukuran Asli", #selector(zoomReset), "0"), .separator(),
-                system("Layar Penuh", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
+                entry("Mode TV", #selector(toggleTv), "t"), system("Layar Penuh", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
             ]),
             ("Jendela", [
                 system("Kecilkan", #selector(NSWindow.performMiniaturize), "m"), entry("Jam Malam", #selector(showWindow), "1"),

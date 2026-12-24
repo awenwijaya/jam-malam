@@ -191,6 +191,45 @@ export const MOVES = {
     ]),
   },
 
+  // Joget rame-rame
+  poco: {
+    name: 'Poco-poco', ...both(4, [
+      [0, P({ l: [-1, 0], r: [8, 0], hip: [4, 1], L: [-3, 3], R: [6, 2], face: 1, eyes: '^', mouth: 'u' })],
+      [0.5, P({ l: [3, -2], r: [7, 0], hip: [5, 0], L: [-1, 1], R: [3, 0], face: 1, eyes: '^', mouth: 'u' })],
+      [1, P({ l: [4, 0], r: [8, 0], hip: [5, 2], L: [-4, 4], R: [4, 4], eyes: '^', mouth: 'o' })],
+      [2, P({ l: [-2, 0], r: [3, 0], hip: [0, 1], L: [-6, 2], R: [3, 3], face: -1, eyes: '^', mouth: 'u' })],
+      [3, P({ l: [-3, 0], r: [6, -5], hip: [-2, 0], lean: -1, L: [-7, -4], R: [6, -1], eyes: '^', mouth: 'o' })],
+      [3.5, P({ l: [-3, 0], r: [3, 0], hip: [0, 1], L: [-3, 1], R: [3, 1], eyes: '^', mouth: 'u' })],
+    ]),
+  },
+  ombak: {
+    name: 'Ombak', len: 4, keys: [
+      [0, P({ L: [-4, 6], R: [4, 6], hip: [0, 3], head: [0, 1], l: [-4, 0], r: [4, 0], mouth: 'u' })],
+      [1, P({ L: [-7, -9], R: [7, -9], hip: [0, 0], up: 1, eyes: '^', mouth: 'o' })],
+      [1.5, P({ L: [-5, -15], R: [5, -15], up: 4, l: [-3, 0], r: [3, 0], eyes: '^', mouth: 'o' })],
+      [2.5, P({ L: [-9, -4], R: [9, -4], hip: [0, 1], eyes: '^', mouth: 'u' })],
+    ],
+  },
+  // Pose ditahan lalu berpindah cepat, supaya kakunya terasa
+  robot: {
+    name: 'Robot', ...both(2, [
+      [0, P({ L: [-7, 1], R: [6, -7], hip: [0, 0], head: [0, 0], face: 1, l: [-4, 0], r: [4, 0] })],
+      [0.75, P({ L: [-7, 1], R: [6, -7], hip: [0, 0], head: [0, 0], face: 1, l: [-4, 0], r: [4, 0] })],
+      [1, P({ L: [-7, 1], R: [7, 1], hip: [0, 2], lean: 2, head: [1, 0], l: [-4, 0], r: [4, 0] })],
+      [1.75, P({ L: [-7, 1], R: [7, 1], hip: [0, 2], lean: 2, head: [1, 0], l: [-4, 0], r: [4, 0] })],
+    ]),
+  },
+  dab: {
+    name: 'Dab', ...both(4, [
+      [0, P({ L: [-4, 5], R: [4, 5], hip: [0, 3], head: [0, 1], l: [-5, 0], r: [5, 0], mouth: 'u' })],
+      [0.5, P({ L: [-5, 3], R: [5, 3], hip: [0, 0], l: [-5, 0], r: [5, 0], mouth: 'u' })],
+      [1, P({ L: [-4, 5], R: [4, 5], hip: [0, 3], head: [0, 1], l: [-5, 0], r: [5, 0], mouth: 'u' })],
+      [1.75, P({ L: [-5, 2], R: [5, 2], hip: [0, 0], l: [-5, 0], r: [5, 0] })],
+      [2, P({ L: [7, -6], R: [11, -10], hip: [-2, 2], lean: 2, head: [2, 4], l: [-6, 0], r: [5, 0], eyes: '-' })],
+      [3.5, P({ L: [7, -6], R: [11, -10], hip: [-2, 2], lean: 2, head: [2, 4], l: [-6, 0], r: [5, 0], eyes: '-' })],
+    ]),
+  },
+
   // Khusus yang lagunya sedang diputar: naik panggung dan nyanyi
   nyanyi: {
     name: 'Nyanyi', len: 4, keys: [

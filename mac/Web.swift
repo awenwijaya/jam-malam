@@ -5,7 +5,7 @@ import WebKit
 struct RoomInfo: Equatable {
     var code = "", title = "", artist = ""
     var people = 0
-    var playing = false, karaoke = false, shared = false
+    var playing = false, karaoke = false, shared = false, tv = false
 
     init?(_ body: Any) {
         guard let d = body as? [String: Any], let code = d["code"] as? String else { return nil }
@@ -16,6 +16,7 @@ struct RoomInfo: Equatable {
         playing = d["playing"] as? Bool ?? false
         karaoke = d["karaoke"] as? Bool ?? false
         shared = d["shared"] as? Bool ?? false
+        tv = d["tv"] as? Bool ?? false
     }
 }
 
@@ -32,6 +33,7 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHa
         config.allowsAirPlayForMediaPlayback = true
         // Musik dan sinkronisasi harus tetap jalan saat jendelanya ditutup atau tertutup jendela lain.
         config.preferences.inactiveSchedulingPolicy = .none
+        config.preferences.isElementFullscreenEnabled = true // Mode TV
         config.applicationNameForUserAgent = "JamMalam/1.0"
         view = WKWebView(frame: .zero, configuration: config)
         super.init()

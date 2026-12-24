@@ -7,13 +7,15 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { Room, MAX_QUEUE, MAX_PER_USER, MAX_SINGERS } from './src/room.js';
 import { findLyrics } from './src/lyrics.js';
-import { findNext, nextDemo } from './src/autoplay.js';
+import { direction, findNext, nextDemo } from './src/autoplay.js';
 import { Tunnel, TunnelError } from './src/tunnel.js';
+import { Store, dataDir } from './src/store.js';
 import { cleanSong, cleanSearch, MAX_SEARCH_OFFSET } from './src/song.js';
 import { lookup, buildVibe, rememberVibe } from './src/vibe.js';
 import { cleanLook } from './public/js/shared/look.js';
 import { cleanDevice } from './public/js/shared/device.js';
 import { MOODS, BPM_MIN, BPM_MAX } from './public/js/shared/moods.js';
+import { VENUES } from './public/js/shared/venues.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -24,7 +26,8 @@ const CLIENT_ID = (process.env.SPOTIFY_CLIENT_ID ?? '').trim();
 // Alamat https tetap (tunnel bernama atau hosting), kalau punya. Tanpa ini dipakai link sementara dari Cloudflare.
 const PUBLIC_URL = (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
 
-const ROOM_TTL_MS = 10 * 60 * 1000;
+const ROOM_TTL_MS = 10 * 60 * 1000; // room kosong yang belum pernah memutar lagu
+const KEEP_MS = 3 * 24 * 3600_000; // yang sudah berisi lagu bisa dilanjutkan besok atau lusa
 const LEAVE_GRACE_MS = 30_000; // cukup untuk bolak-balik halaman login Spotify atau refresh
 const MAX_USERS = 12;
 const MAX_LYRIC_SHIFT_MS = 15_000;
@@ -77,7 +80,7 @@ app.get('/api/config', (req, res) => {
     owner: isOwner(req.headers, req.socket.remoteAddress),
     fixedUrl: Boolean(PUBLIC_URL),
     // Alamat yang terdaftar di Dashboard Spotify. Dari alamat lain, login meminjam yang pertama.
-    loginOrigins: [home, PUBLIC_URL].filter(Boolean),
+    loginOrigins: [home, PUBLIC_URL, registeredOrigin].filter(Boolean),
   });
 });
 app.get('/healthz', (_req, res) => res.type('text').send('ok'));
@@ -86,7 +89,7 @@ app.get('/healthz', (_req, res) => res.type('text').send('ok'));
 function isOwner(headers, address) {
   const home = `127.0.0.1:${server.address().port}`;
   return /^(::ffff:)?127\.0\.0\.1$/.test(address ?? '') && headers.host === home
-    && !headers['cf-connecting-ip'] && !headers['x-forwarded-for'] && (!headers.origin || headers.origin === `http://${home}`);
+    && !Object.keys(headers).some((name) => /^(cf-|x-forwarded-|tailscale-|forwarded$)/.test(name)) && (!headers.origin || headers.origin === `http://${home}`);
 }
 
 function lanAddress() {
@@ -101,32 +104,62 @@ export const io = new Server(server, { maxHttpBufferSize: 32 * 1024 });
 // Room
 // ---------------------------------------------------------------------------
 export const rooms = new Map();
+let registeredOrigin = null; // alamat tetap yang sudah didaftarkan pemilik di Dashboard Spotify
 
 function createRoom() {
+  if (rooms.size >= MAX_ROOMS) {
+    // Yang tersimpan tapi kosong mengalah, mulai dari yang paling lama ditinggalkan.
+    const stale = [...rooms.values()].filter((r) => !r.users.size).sort((a, b) => a.idleSince - b.idleSince)[0];
+    if (!stale) return null;
+    dropRoom(stale);
+  }
   for (;;) {
     const code = Array.from(crypto.randomBytes(5), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
     if (rooms.has(code)) continue;
-    const room = new Room(code);
-    room.songTimer = null;
-    room.allowSearch = makeLimiter();
-    room.cleanupTimer = null;
-    room.radioTimer = null;
-    room.radioBusy = false;
-    rooms.set(code, room);
-    scheduleCleanup(room);
-    return room;
+    return openRoom(new Room(code));
   }
 }
 
-function scheduleCleanup(room) {
+function openRoom(room, idleSince = Date.now()) {
+  Object.assign(room, { songTimer: null, cleanupTimer: null, radioTimer: null, radioBusy: false, allowSearch: makeLimiter() });
+  rooms.set(room.code, room);
+  scheduleCleanup(room, idleSince);
+  return room;
+}
+
+function dropRoom(room) {
+  for (const timer of [room.songTimer, room.radioTimer, room.cleanupTimer]) clearTimeout(timer);
+  rooms.delete(room.code);
+  store?.touch();
+}
+
+function scheduleCleanup(room, idleSince = Date.now()) {
+  room.idleSince = idleSince;
   clearTimeout(room.cleanupTimer);
-  room.cleanupTimer = setTimeout(() => {
-    if (room.users.size > 0) return;
-    clearTimeout(room.songTimer);
-    clearTimeout(room.radioTimer);
-    rooms.delete(room.code);
-  }, ROOM_TTL_MS);
+  const left = idleSince + (room.history.length ? KEEP_MS : ROOM_TTL_MS) - Date.now();
+  room.cleanupTimer = setTimeout(() => room.users.size || dropRoom(room), Math.max(0, left));
   room.cleanupTimer.unref();
+}
+
+// ---------------------------------------------------------------------------
+// Penyimpanan: hanya untuk server yang benar-benar dijalankan, bukan saat dites
+// ---------------------------------------------------------------------------
+let store = null;
+
+export const saved = () => ({
+  registeredOrigin,
+  rooms: [...rooms.values()].filter((r) => r.history.length).map((r) => ({ ...r.snapshot(), idleSince: r.users.size ? Date.now() : r.idleSince })),
+});
+
+export function restore(data) {
+  registeredOrigin = data?.registeredOrigin ?? null;
+  for (const entry of data?.rooms ?? []) {
+    try {
+      if (Date.now() - entry.idleSince < KEEP_MS && !rooms.has(entry.code)) openRoom(Room.restore(entry), entry.idleSince);
+    } catch (err) {
+      console.error(`Room ${entry?.code} tidak bisa dipulihkan:`, err.message);
+    }
+  }
 }
 
 export const tunnel = new Tunnel({
@@ -137,9 +170,12 @@ export const tunnel = new Tunnel({
     }
   },
 });
-const stateOf = (room) => ({ ...room.publicState(), shareOrigin: tunnel.origin ?? (PUBLIC_URL || null) });
+const stateOf = (room) => ({ ...room.publicState(), shareOrigin: tunnel.origin ?? (PUBLIC_URL || null), shareKind: tunnel.origin && tunnel.kind });
 
-const broadcast = (room) => io.to(room.code).emit('room:state', stateOf(room));
+const broadcast = (room) => {
+  io.to(room.code).emit('room:state', stateOf(room));
+  store?.touch();
+};
 const news = (room, text) => io.to(room.code).emit('room:news', { text });
 
 // Server yang memegang jam: lagu berganti karena waktunya habis, bukan karena laporan klien.
@@ -176,14 +212,15 @@ async function fillRadio(room) {
   if (room.radioBusy || !room.needsRadio() || !room.allowSearch('radio', 10, 60_000)) return;
   const seed = room.history.at(-1);
   room.radioBusy = true;
+  room.radioStale = false;
   const songs = await (seed.source === 'demo'
-    ? Promise.resolve([{ ...cleanSong({ source: 'demo', trackId: nextDemo(room.history).id }), reason: 'kaset berikutnya' }])
-    : findNext(seed, room.history, spotifyVia(room))
+    ? Promise.resolve([{ ...cleanSong({ source: 'demo', trackId: nextDemo(room.history, room.taste).id }), reason: 'kaset berikutnya' }])
+    : findNext(room.history, spotifyVia(room), room.taste)
   ).finally(() => { room.radioBusy = false; });
 
   if (rooms.get(room.code) !== room) return;
-  if (room.history.at(-1) !== seed) return planRadio(room); // sementara mencari, orang sudah memilih lagu lain
-  if (!room.needsRadio()) return;
+  if (room.history.at(-1) !== seed || room.radioStale) return planRadio(room); // sementara mencari, lagunya atau seleranya berubah
+  if (room.queue.length || !room.settings.autoplay) return;
   if (!songs.length) {
     if (!room.current) news(room, 'Belum ketemu lagu lanjutan. Pilih lagu dari loket.');
     return;
@@ -227,6 +264,7 @@ function removeUser(room, user) {
     room.setPlaying(false);
     clearTimeout(room.songTimer);
     scheduleCleanup(room);
+    store?.touch();
     return;
   }
   settleVotes(room);
@@ -297,6 +335,9 @@ function makeLimiter() {
   };
 }
 
+/** id publik diturunkan dari kunci rahasia, jadi peserta lain tidak bisa menyamar. */
+const memberId = (code, key) => crypto.createHash('sha256').update(`${code}:${key}`).digest('base64url').slice(0, 16);
+
 const isAlive = (other) => other.timeout(1000).emitWithAck('session:alive').then(() => true, () => false);
 
 class Denied extends Error {}
@@ -331,8 +372,17 @@ io.on('connection', (socket) => {
 
   socket.on('room:create', (ack) => {
     if (typeof ack !== 'function') return;
-    if (!allow('create', 5, 60_000) || rooms.size >= MAX_ROOMS) return ack({ error: 'Terlalu banyak room dibuat. Coba lagi sebentar.' });
-    ack({ ok: true, code: createRoom().code });
+    const created = allow('create', 5, 60_000) && createRoom();
+    ack(created ? { ok: true, code: created.code } : { error: 'Terlalu banyak room dibuat. Coba lagi sebentar.' });
+  });
+
+  // Hanya menjawab orang yang memang pernah di dalamnya, jadi kode room tidak bisa ditebak-tebak lewat sini.
+  socket.on('room:peek', (payload, ack) => {
+    if (typeof ack !== 'function' || !allow('peek', 10, 60_000)) return;
+    const [code, key] = [String(payload?.code ?? ''), String(payload?.key ?? '')];
+    const target = rooms.get(code);
+    const known = KEY_RE.test(key) && target?.members.has(memberId(code, key));
+    ack({ ok: true, room: known ? { code, title: target.current?.title ?? null, queue: target.queue.length, people: target.onlineCount() } : null });
   });
 
   socket.on('room:join', async (payload, ack) => {
@@ -347,8 +397,9 @@ io.on('connection', (socket) => {
     const target = rooms.get(code);
     if (!target) return ack({ error: `Room ${code} tidak ditemukan. Mungkin sudah bubar.`, gone: true });
 
-    // id publik diturunkan dari kunci rahasia, jadi peserta lain tidak bisa menyamar.
-    const id = crypto.createHash('sha256').update(`${code}:${key}`).digest('base64url').slice(0, 16);
+    const id = memberId(code, key);
+    const refusal = !target.users.has(id) && !owner && target.refusal(id);
+    if (refusal) return ack({ error: refusal });
     const previous = io.sockets.sockets.get(target.users.get(id)?.socketId);
     if (previous && previous !== socket) {
       // Kunci yang sama bisa berarti tab hasil "duplikat", atau halaman lama yang koneksinya
@@ -369,6 +420,7 @@ io.on('connection', (socket) => {
     clearTimeout(member.leaveTimer);
     Object.assign(member, { name, look: cleanLook(payload?.look), device: cleanDevice(payload?.device), online: true, socketId: socket.id });
     clearTimeout(target.cleanupTimer);
+    target.remember(id);
 
     room = target;
     user = member;
@@ -393,12 +445,35 @@ io.on('connection', (socket) => {
     room = user = null;
   });
 
-  on('room:settings', {}, ({ hostOnly }) => {
+  on('room:settings', {}, ({ hostOnly, locked }) => {
     demand(user.id === room.hostId, 'Cuma host yang bisa mengubah ini.');
-    room.settings.hostOnly = Boolean(hostOnly);
-    news(room, room.settings.hostOnly ? 'Pemutaran sekarang diatur host' : 'Semua orang boleh mengatur pemutaran');
+    if (hostOnly !== undefined) {
+      room.settings.hostOnly = Boolean(hostOnly);
+      news(room, room.settings.hostOnly ? 'Pemutaran sekarang diatur host' : 'Semua orang boleh mengatur pemutaran');
+    }
+    if (locked !== undefined) {
+      room.settings.locked = Boolean(locked);
+      news(room, room.settings.locked ? 'Room dikunci, orang baru tidak bisa masuk' : 'Room dibuka, orang baru boleh masuk');
+    }
     broadcast(room);
   });
+
+  on('room:kick', {}, ({ userId }) => {
+    demand(user.id === room.hostId, 'Cuma host yang bisa mengeluarkan orang.');
+    demand(userId !== user.id, 'Kamu sendiri host-nya. Pakai Pulang.');
+    const target = room.users.get(userId);
+    demand(target, 'Orangnya sudah pergi.');
+    clearTimeout(target.leaveTimer);
+    room.kick(userId);
+    const theirs = io.sockets.sockets.get(target.socketId);
+    theirs?.leave(room.code);
+    theirs?.emit('room:kicked');
+    news(room, `${target.name} dikeluarkan host, room dikunci`);
+    planRadio(room);
+    settleVotes(room);
+  });
+
+  on('recap:get', { rate: [10, 10_000] }, () => ({ recap: room.recap() }));
 
   // ----- Link internet: hanya dari komputer yang menjalankan server ------------
   socket.on('share:set', async (payload, ack) => {
@@ -409,11 +484,22 @@ io.on('connection', (socket) => {
       return ack({ ok: true });
     }
     try {
-      ack({ ok: true, origin: await tunnel.open(server.address().port) });
+      const origin = await tunnel.open(server.address().port, payload.kind === 'tetap' ? 'tetap' : 'sementara');
+      ack({ ok: true, origin, confirmed: tunnel.confirmed });
     } catch (err) {
       if (!(err instanceof TunnelError)) console.error('tunnel', err);
-      ack({ error: err instanceof TunnelError ? err.message : 'Link internet gagal dibuat.' });
+      ack(err instanceof TunnelError ? { error: err.message, link: err.link } : { error: 'Link internet gagal dibuat.' });
     }
+  });
+
+  // Pemilik menyatakan <alamat tetap>/callback sudah terdaftar, jadi teman bisa login langsung tanpa menyalin alamat.
+  socket.on('share:registered', (payload, ack) => {
+    if (typeof ack !== 'function') return;
+    if (!owner) return ack({ error: 'Hanya bisa diatur dari komputer yang menjalankan Jam Malam.' });
+    if (payload?.on && tunnel.kind !== 'tetap') return ack({ error: 'Nyalakan dulu link tetapnya.' });
+    registeredOrigin = payload?.on ? tunnel.origin : null;
+    store?.touch();
+    ack({ ok: true });
   });
 
   // ----- Karaoke -------------------------------------------------------------
@@ -451,7 +537,7 @@ io.on('connection', (socket) => {
     demand(user.id === room.hostId, 'Cuma host yang bisa menyerahkan peran.');
     const target = room.users.get(userId);
     demand(target, 'Orangnya sudah pergi.');
-    room.hostId = target.id;
+    room.setHost(target.id);
     news(room, `${target.name} sekarang jadi host`);
     broadcast(room);
   });
@@ -563,6 +649,27 @@ io.on('connection', (socket) => {
     return { result };
   });
 
+  // ----- Selera: mengarahkan lanjutan otomatis --------------------------------
+  on('taste:set', { rate: [15, 10_000] }, ({ itemId, value }) => {
+    if (!room.current || itemId !== room.current.id) return;
+    demand([1, 0, -1].includes(value), 'Pilihan tidak dikenal.');
+    demand(value !== -1 || !room.current.addedById, 'Ini pilihan teman, jadi tidak bisa ditolak. Usulkan lewati saja.');
+    room.rate(user.id, value);
+    room.radioStale = true;
+    if (value !== -1) room.votes.delete(user.id);
+    else {
+      const { refuses } = direction(room.history, room.taste);
+      room.radio = room.radio.filter((song) => !refuses(song));
+      if (!room.votes.has(user.id) && room.voteSkip(user.id) === 'skip') {
+        news(room, `“${room.current.title}” dilewati`);
+        advance(room);
+        return { skipped: true };
+      }
+    }
+    planRadio(room);
+    broadcast(room);
+  });
+
   // ----- Vibes manual --------------------------------------------------------
   on('vibe:set', { rate: [20, 10_000], control: true }, ({ itemId, mood, bpm, offsetMs }) => {
     const item = room.find(itemId);
@@ -582,15 +689,42 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  on('venue:set', { rate: [10, 10_000], control: true }, ({ venue }) => {
+    demand(Object.hasOwn(VENUES, venue ?? ''), 'Lokasinya tidak dikenal.');
+    if (room.settings.venue === venue) return;
+    room.settings.venue = venue;
+    news(room, `${user.name} memindahkan jogetnya ke ${VENUES[venue]}`);
+    broadcast(room);
+  });
+
   // ----- Interaksi di lantai joget -------------------------------------------
   on('floor:emote', { rate: [10, 5000] }, ({ emote }) => {
     demand(EMOTES.has(emote), 'Emote tidak dikenal.');
     io.to(room.code).emit('floor:emote', { userId: user.id, emote });
+    room.cheer(user.id, emote);
+    store?.touch();
   });
 
   on('floor:move', { rate: [10, 5000] }, ({ move }) => {
     demand(move === null || MOVES.has(move), 'Gerakan tidak dikenal.');
+    const { leaderId } = room.dance;
+    if (leaderId === user.id) {
+      room.dance = { leaderId, move };
+      return broadcast(room);
+    }
+    demand(!leaderId, `Lagi joget kompak, ikuti ${room.users.get(leaderId)?.name} dulu.`);
     io.to(room.code).emit('floor:move', { userId: user.id, move });
+  });
+
+  // ----- Joget kompak: satu orang memimpin, semua mengikuti --------------------
+  on('dance:lead', { rate: [10, 10_000] }, ({ on: wanted }) => {
+    const { leaderId } = room.dance;
+    if (Boolean(wanted) === Boolean(leaderId) && (!wanted || leaderId === user.id)) return;
+    if (wanted) demand(!leaderId, `${room.users.get(leaderId)?.name} sedang memimpin joget.`);
+    else demand(leaderId === user.id || user.id === room.hostId, 'Cuma pemimpin joget atau host yang bisa menghentikannya.');
+    room.dance = { leaderId: wanted ? user.id : null, move: null };
+    news(room, wanted ? `${user.name} memimpin joget, semua ikut!` : 'Joget bebas lagi');
+    broadcast(room);
   });
 
   on('floor:say', { rate: [6, 8000] }, ({ text }) => {
@@ -608,7 +742,12 @@ export function start(port = PORT) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  store = new Store(path.join(dataDir(), `server-${PORT}.json`), saved);
   start().then((port) => {
+    // Baru dibaca setelah port didapat, supaya dua server tidak berebut berkas yang sama.
+    restore(store.load());
+    process.on('exit', () => store.flush());
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0));
     console.log(`\n  Jam Malam buka di http://127.0.0.1:${port}`);
     console.log(CLIENT_ID
       ? `  Spotify aktif. Redirect URI yang harus terdaftar: http://127.0.0.1:${port}/callback\n`

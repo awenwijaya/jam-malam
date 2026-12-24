@@ -146,3 +146,93 @@ test('lanjut otomatis: hanya saat antrean kosong, dan pilihan orang selalu didah
   assert.equal(room.next(), null);
   assert.equal(room.needsRadio(), false);
 });
+
+test('kunci room: orang baru ditolak, yang pernah masuk boleh kembali, yang dikeluarkan tidak', () => {
+  const { room } = setup('host', 'budi', 'cici');
+  room.addToQueue('host', song('h1'));
+  room.addToQueue('cici', song('c1'));
+  room.settings.locked = true;
+  room.removeUser('budi');
+  assert.equal(room.refusal('budi'), null);
+  assert.match(room.refusal('dodi'), /dikunci/);
+
+  room.settings.locked = false;
+  room.kick('cici');
+  assert.equal(room.settings.locked, true, 'mengeluarkan orang ikut mengunci');
+  assert.match(room.refusal('cici'), /mengeluarkanmu/);
+  assert.deepEqual(titles(room), []);
+  room.settings.locked = false;
+  assert.match(room.refusal('cici'), /mengeluarkanmu/, 'tetap ditolak walau room dibuka lagi');
+});
+
+test('joget kompak berhenti kalau pemimpinnya pergi', () => {
+  const { room } = setup('host', 'budi');
+  room.dance = { leaderId: 'budi', move: 'goyang' };
+  room.removeUser('host');
+  assert.equal(room.dance.leaderId, 'budi');
+  room.removeUser('budi');
+  assert.deepEqual(room.dance, { leaderId: null, move: null });
+});
+
+test('rekap: DJ dihitung dari emote orang lain, dan lagu yang langsung dilewati tidak ikut', () => {
+  const { room, tick } = setup('ani', 'budi', 'cici');
+  room.addToQueue('ani', song('a1'));
+  room.addToQueue('budi', song('b1'));
+  room.addToQueue('cici', song('c1'));
+  tick(START_LEAD_MS + 10_000);
+  room.setPlaying(false);
+  tick(500_000); // jeda tidak dihitung sebagai mendengar
+  room.setPlaying(true);
+  tick(25_000);
+  for (let i = 0; i < 20; i++) room.cheer('ani', 'hati'); // lagu sendiri, tidak dihitung
+  room.next();
+  tick(START_LEAD_MS + 40_000);
+  for (let i = 0; i < 20; i++) room.cheer('cici', 'api'); // memencet terus tetap satu
+  room.cheer('ani', 'hati');
+  room.next();
+  tick(START_LEAD_MS + 3000);
+  room.next();
+
+  const { songs, dj, hit, busiest, loudest, totalMs } = room.recap();
+  assert.deepEqual(songs.map((s) => [s.title, s.cheers, s.heardMs]), [['a1', 0, 35_000], ['b1', 2, 40_000]]);
+  assert.equal(totalMs, 75_000);
+  assert.deepEqual([dj.name, dj.cheers], ['budi', 2]);
+  assert.equal(hit.title, 'b1');
+  assert.equal(busiest, null, 'satu lagu belum bisa disebut rajin');
+  assert.equal(loudest.given, 1);
+});
+
+test('rekap kosong tidak rusak', () => {
+  const { room } = setup('ani');
+  assert.deepEqual(room.recap(), { songs: [], totalMs: 0, dj: null, hit: null, busiest: null, loudest: null });
+});
+
+test('simpan dan pulihkan: antrean, posisi, selera, dan peran host kembali', () => {
+  const { room, tick } = setup('ani', 'budi');
+  room.addToQueue('ani', { ...song('a1'), trackId: 'a1', artists: ['A'], source: 'spotify' });
+  room.addToQueue('budi', song('b1'));
+  room.settings.karaoke = true;
+  room.rate('budi', 1);
+  tick(START_LEAD_MS + 20_000);
+  room.cheer('budi', 'hati');
+  room.kick('budi');
+
+  const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), () => 9_000_000);
+  assert.equal(back.users.size, 0);
+  assert.equal(back.current.title, 'a1');
+  assert.equal(back.playback.playing, false, 'tidak tiba-tiba bersuara');
+  assert.equal(back.position(), 20_000);
+  assert.equal(back.settings.karaoke, true);
+  assert.equal(back.taste.get('a1').up.size, 1);
+  assert.equal(back.recap().songs[0].heardMs, 20_000);
+  assert.match(back.refusal('budi'), /mengeluarkanmu/);
+  assert.equal(back.refusal('ani'), null);
+
+  back.settings.locked = false;
+  back.addUser({ id: 'cici', name: 'cici' });
+  assert.equal(back.hostId, 'cici', 'sementara host lama belum datang');
+  back.addUser({ id: 'ani', name: 'ani' });
+  assert.equal(back.hostId, 'ani');
+  back.addToQueue('ani', song('a2'));
+  assert.equal(back.queue[0].round, 1, 'giliran lanjut dari sebelum disimpan');
+});

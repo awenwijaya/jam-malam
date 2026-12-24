@@ -20,6 +20,7 @@
   --teal: #1fb8a6;
   --mist: #a9c0d1;
   --speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M0 2h1v3H0zM1 2h1v3H1zM2 1h1v5H2zM3 0h1v7H3zM5 2h1v3H5zM6 1h1v1H6zM6 5h1v1H6z'/%3E%3C/svg%3E");
+  --crown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M0 1h1v5H0zM3 0h1v6H3zM6 1h1v5H6zM1 3h1v3H1zM2 2h1v4H2zM4 2h1v4H4zM5 3h1v3H5z'/%3E%3C/svg%3E");
   --display: 'Jersey 10', 'VT323', monospace;
   --body: 'VT323', ui-monospace, monospace;
   /* Sudut bertangga: satu "piksel" UI = 4px */
@@ -41,7 +42,7 @@ a { color: inherit; }
 img { display: block; }
 :focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
 
-body[data-view='lobby'] [data-room], body[data-view='room'] [data-lobby] { display: none !important; }
+body[data-view='lobby'] [data-room], body[data-view='room'] [data-lobby], body:not([data-tv]) [data-tv-only] { display: none !important; }
 
 /* ---------- Kerangka ---------- */
 .app { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) 392px; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
@@ -121,13 +122,17 @@ input[type='range']:disabled { cursor: not-allowed; opacity: .5; }
 .who.on-stage .who-name { top: calc(6px + var(--drop, 0px)); }
 .who.is-you .who-name { background: var(--lamp); color: var(--ink); }
 .who.is-away .who-name { opacity: .55; }
+.who.is-lead .who-name { background: var(--red); color: #fff; }
+.who.is-lead .who-name::after { content: ''; display: inline-block; width: 14px; height: 14px; margin-left: 5px; vertical-align: -1px; background: currentColor; -webkit-mask: var(--crown) center / contain no-repeat; mask: var(--crown) center / contain no-repeat; }
 .bubble {
   position: absolute; left: 0; bottom: var(--tall, 130px); transform: translateX(-50%); width: max-content; max-width: 190px;
   padding: 6px 10px 8px; background: var(--paper); color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; box-shadow: 0 0 0 3px var(--ink); animation: pop .16s steps(3);
 }
 .bubble::after { content: ''; position: absolute; left: calc(50% - 6px); top: 100%; width: 6px; height: 6px; background: var(--paper); box-shadow: 6px 0 var(--paper), 0 3px 0 0 var(--ink), 6px 3px 0 0 var(--ink), -3px 0 var(--ink), 9px 0 var(--ink); }
 @keyframes pop { from { transform: translateX(-50%) scale(.4); } }
-.ticker { position: absolute; left: 14px; top: 12px; background: rgb(13 26 43 / .82); padding: 3px 10px 5px; max-width: calc(100% - 28px); }
+.place { position: absolute; right: 14px; top: 12px; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: rgb(13 26 43 / .82); }
+.place select { max-width: none; }
+.ticker { z-index: 2; position: absolute; left: 14px; top: 12px; background: rgb(13 26 43 / .82); padding: 3px 10px 5px; max-width: calc(100% - 28px); }
 .ticker:empty { display: none; }
 .scene-hint { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); width: min(300px, 80%); text-align: center; background: var(--paper); color: var(--ink); padding: 12px 16px 14px; clip-path: var(--cut); }
 .tap-gate { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 28px; padding: 12px 20px 16px; }
@@ -228,6 +233,7 @@ input.seek { flex: 1; min-width: 60px; --fill: 0%; }
 .tickets .check { margin: 0; align-items: center; color: var(--mist); }
 .tickets .check input { margin: 0; }
 .tickets h2 span { color: var(--mist); }
+.taste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 auto 0 8px; color: var(--mist); }
 #queue { display: flex; overflow-x: auto; padding: 0 14px 6px; scrollbar-color: var(--night-3) transparent; }
 #queue:empty { display: none; }
 .tickets-empty { padding: 0 14px; color: var(--mist); max-width: 62ch; min-height: 84px; }
@@ -330,12 +336,36 @@ dialog::backdrop { background: rgb(7 14 25 / .72); }
 .people { display: grid; gap: 10px; margin-bottom: 16px; }
 .people li { display: flex; align-items: center; gap: 10px; }
 .people .head { width: 44px; height: 44px; }
+.people-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .people-text { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .people-text span { color: var(--ink-soft); }
 .people-text strong { font-size: 24px; }
 .check { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; }
 .check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--red); flex: none; }
 .persona-preview { display: block; margin: 0 auto 12px; width: 180px; height: 198px; image-rendering: pixelated; background: var(--night-3); }
+.resume { display: grid; gap: 4px; justify-items: start; background: var(--ink); color: var(--paper); padding: 12px 14px 14px; margin-bottom: 16px; clip-path: var(--cut); }
+.resume strong { font-size: 24px; color: var(--lamp); }
+.resume .btn { margin-top: 6px; }
+.invite-qr { display: block; width: 190px; height: 190px; margin: 0 auto 14px; image-rendering: pixelated; }
+.share-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-fixed { display: grid; gap: 8px; margin-top: 14px; padding: 12px; background: var(--paper-2); }
+.share-fixed .check { margin: 0; }
+.recap { width: min(520px, calc(100vw - 28px)); }
+.recap-dj { display: flex; align-items: center; gap: 16px; background: var(--ink); color: var(--paper); padding: 14px 18px; clip-path: var(--cut); }
+.recap-dj .head { width: 88px; height: 88px; }
+.recap-dj div { display: grid; min-width: 0; }
+.recap-dj strong { font-size: 40px; line-height: 1; color: var(--lamp); overflow-wrap: anywhere; }
+.recap-dj span { color: var(--mist); }
+.recap-none { background: var(--paper-2); padding: 10px 14px; }
+.recap-awards { display: grid; gap: 6px; margin: 14px 0 18px; }
+.recap-awards li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; border-bottom: 2px solid var(--paper-2); padding-bottom: 6px; line-height: 1.25; }
+.recap-awards span { color: var(--ink-soft); }
+.recap-awards span:first-child { grid-column: 1 / -1; }
+.recap-awards strong { font-size: 24px; overflow-wrap: anywhere; }
+.recap h3 { font-size: 24px; margin-bottom: 6px; }
+.recap-songs { margin-bottom: 16px; }
+.recap-songs li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 2px solid var(--paper-2); }
+.recap-cheers { font: 400 22px/1 var(--display); background: var(--lamp); padding: 3px 8px 5px; }
 .invite-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 10px; }
 .invite-reach { margin-bottom: 14px; }
 .invite-note { margin-top: 14px; color: var(--ink-soft); }
@@ -347,6 +377,39 @@ dialog::backdrop { background: rgb(7 14 25 / .72); }
 .toasts { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; z-index: 10; pointer-events: none; width: min(520px, 92vw); }
 .toast { background: var(--paper); color: var(--ink); padding: 9px 16px 11px; box-shadow: 0 0 0 3px var(--ink); overflow-wrap: anywhere; }
 .toast-error { background: var(--red-dark); color: #fff; }
+
+/* ---------- Mode TV ---------- */
+/* Dilihat dari jauh: hanya panggung, lirik, lagu sekarang, dan cara ikut */
+[data-tv] .app { height: 100dvh; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
+[data-tv] .scene { grid-area: 1 / 1; height: auto; }
+[data-tv] .karaoke { grid-area: 2 / 1; height: 15vh; }
+[data-tv] .deck { grid-area: 3 / 1; gap: 0 3vw; padding: 2vh 2.4vw; position: relative; }
+[data-tv] .deck::before { content: ''; position: absolute; left: 0; top: 0; height: 6px; width: var(--song, 0%); background: var(--lamp); }
+[data-tv] :is(.place, .bar, .floorbar, .tickets, .booth, .deck-controls, .deck-vibe, .notice, .mic-bar, .scene-hint) { display: none !important; }
+[data-tv] .deck h1 { font-size: clamp(30px, 5.4vh, 76px); }
+[data-tv] .deck-text p { font-size: clamp(20px, 2.8vh, 38px); }
+[data-tv] .cover-lg { width: 13vh; height: 13vh; }
+[data-tv] .deck-song { gap: 1.6vw; }
+[data-tv] .spotify-link { align-self: center; font-size: clamp(18px, 2.2vh, 30px); }
+.tv-next { max-width: 34vw; font-size: clamp(20px, 2.8vh, 38px); color: var(--mist); text-align: right; text-wrap: balance; }
+[data-tv] #lyricNow { font-size: clamp(34px, 6.4vh, 92px); }
+[data-tv] #lyricNow.is-long { font-size: clamp(26px, 4.4vh, 62px); }
+[data-tv] #lyricNext { font-size: clamp(20px, 3vh, 42px); }
+[data-tv][data-karaoke] .karaoke { height: 24vh; justify-content: center; }
+[data-tv] #lyricNext { margin-bottom: 0; }
+[data-tv][data-karaoke] #lyricNow { font-size: clamp(40px, 8.4vh, 120px); }
+[data-tv][data-karaoke] #lyricNow.is-long { font-size: clamp(30px, 5.6vh, 80px); }
+[data-tv] .who-name { font-size: clamp(18px, 2.4vh, 32px); }
+[data-tv] .bubble { font-size: clamp(20px, 2.8vh, 38px); max-width: 24vw; }
+[data-tv] .ticker { left: 50%; translate: -50%; font-size: clamp(20px, 2.8vh, 36px); }
+.tv-card { position: absolute; right: 2.4vw; top: 3vh; width: clamp(150px, 27vh, 380px); padding: 1.4vh; background: var(--paper); color: var(--ink); text-align: center; text-wrap: balance; clip-path: var(--cut); font-size: clamp(17px, 2.3vh, 30px); line-height: 1.1; }
+.tv-card canvas { position: static; width: 100%; height: auto; margin-bottom: 1vh; }
+.tv-code { font: 400 clamp(30px, 6vh, 80px)/1 var(--display); letter-spacing: .1em; color: var(--red-dark); }
+.tv-reach { color: var(--ink-soft); }
+.tv-reach:empty { display: none; }
+.tv-exit { position: absolute; left: 2.4vw; top: 3vh; }
+.is-idle[data-tv], .is-idle[data-tv] * { cursor: none; }
+.is-idle[data-tv] .tv-exit { opacity: 0; }
 
 /* ---------- Layar kecil ---------- */
 @media (max-width: 1180px) and (min-width: 901px) {
@@ -376,11 +439,15 @@ dialog::backdrop { background: rgb(7 14 25 / .72); }
 @media (max-width: 900px) {
   .app { height: auto; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .bar, .scene, .karaoke, .floorbar, .deck, .tickets, .booth, body[data-view='lobby'] .scene, body[data-view='lobby'] .booth { grid-column: 1; grid-row: auto; }
-  .bar { flex-wrap: wrap; gap: 8px 12px; }
+  .bar { flex-wrap: wrap; gap: 8px 6px; }
   .logo { font-size: 28px; }
   .code-label { display: none; }
   .code { margin-left: auto; }
-  .crowd-heads .head:nth-child(n + 4) { display: none; }
+  .crowd-heads .head:nth-child(n + 3) { display: none; }
+  .ticker { max-width: calc(100% - 178px); line-height: 1.25; }
+  .place { right: 8px; top: 8px; font-size: 0; gap: 0; padding: 0; }
+  .place select { font-size: 18px; padding-block: 4px; }
+  .bar > .crowd { flex: 1 0 auto; }
   .volume input { display: none; } /* HP punya tombol volume sendiri */
   .scene { height: min(56vh, 74vw); min-height: 270px; }
   body[data-view='room'] .scene { position: sticky; top: 0; z-index: 2; }
@@ -397,6 +464,7 @@ dialog::backdrop { background: rgb(7 14 25 / .72); }
   .emotes { flex: 1; justify-content: space-between; }
   .movepick { font-size: 0; gap: 0; }
   .movepick select { font-size: 20px; max-width: 128px; }
+  #tv { display: none; } /* HP jadi remote, bukan layarnya */
   .say { flex: 1 0 100%; }
   .deck { grid-template-columns: minmax(0, 1fr); }
   .deck-song { flex-wrap: wrap; }

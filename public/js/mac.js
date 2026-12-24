@@ -7,7 +7,7 @@ export const MAC_STATE = 'mac-';
 export const MAC_CALLBACK = 'jammalam://callback';
 
 /** Ringkasan room untuk menu, judul jendela, dan ikon menu bar. */
-export function tellMac(state) {
+export function tellMac(state, { tv = false } = {}) {
   bridge?.postMessage(state && {
     code: state.code,
     people: state.users.filter((u) => u.online).length,
@@ -16,5 +16,6 @@ export function tellMac(state) {
     playing: Boolean(state.current && state.playback.playing),
     karaoke: state.settings.karaoke,
     shared: Boolean(state.shareOrigin),
+    tv,
   });
 }

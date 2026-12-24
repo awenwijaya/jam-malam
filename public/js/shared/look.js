@@ -12,7 +12,7 @@ export const LOOK_PARTS = {
   topColor: { label: 'Warna atasan', colors: CLOTHES },
   bottom: { label: 'Bawahan', options: ['Celana', 'Pendek', 'Rok', 'Sarung'] },
   bottomColor: { label: 'Warna bawahan', colors: CLOTHES },
-  acc: { label: 'Aksesori', options: ['Polos', 'Kacamata', 'Kacamata hitam', 'Headphone', 'Kumis'] },
+  acc: { label: 'Aksesori', options: ['Polos', 'Kacamata', 'Kacamata hitam', 'Headphone', 'Kumis', 'Bunga', 'Syal', 'Mahkota'] },
 };
 
 const size = (part) => (part.options ?? part.colors).length;

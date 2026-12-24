@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { io as connect } from 'socket.io-client';
-import { start, server, io, tunnel } from '../server.js';
+import { start, server, io, tunnel, rooms, saved, restore } from '../server.js';
 
 let base;
 const sockets = [];
@@ -155,6 +155,7 @@ test('link internet: hanya halaman di komputer sendiri yang boleh menyalakannya'
   const strangers = {
     'situs lain di browser yang sama': { origin: 'https://jahat.example' },
     'pengunjung lewat Cloudflare': { 'cf-connecting-ip': '203.0.113.9' },
+    'pengunjung lewat Tailscale': { 'x-forwarded-host': 'mac.ekor.ts.net' },
     'alamat publik': { host: 'uji.trycloudflare.com' },
   };
   for (const [who, headers] of Object.entries(strangers)) {
@@ -206,4 +207,115 @@ test('perangkat peserta terlihat oleh semua, dan kiriman ngawur tidak ikut terse
   await hello(budi, 'Budi', { type: '<b>', browser: 'x' });
   await settle();
   assert.deepEqual(budi.state.users.map((u) => u.device), [{ type: 'mac', browser: 'Chrome' }, { type: 'lain', browser: null }]);
+});
+
+test('kunci dan keluarkan: hanya host, dan yang dikeluarkan benar-benar terputus', async () => {
+  const [host, tamu, usil] = [client(), client(), client()];
+  const { code } = await host.emitWithAck('room:create');
+  await join(host, code, 'Host');
+  await join(tamu, code, 'Tamu');
+  const { you } = await join(usil, code, 'Usil');
+  assert.match((await tamu.emitWithAck('room:kick', { userId: you })).error, /Cuma host/);
+  assert.match((await host.emitWithAck('room:kick', { userId: host.state.hostId })).error, /Pulang/);
+
+  let kicked = false;
+  usil.on('room:kicked', () => { kicked = true; });
+  assert.ok((await host.emitWithAck('room:kick', { userId: you })).ok);
+  await settle();
+  assert.ok(kicked);
+  assert.equal(tamu.state.users.length, 2);
+  assert.equal(tamu.state.settings.locked, true);
+  assert.match((await usil.emitWithAck('floor:say', { text: 'hei' })).error, /belum masuk/);
+  // Server menganggap 127.0.0.1 sebagai pemilik, jadi tamu dicoba sebagai pengunjung dari luar.
+  const outside = () => client({ 'cf-connecting-ip': '203.0.113.9' });
+  assert.match((await join(outside(), code, 'Usil')).error, /mengeluarkanmu/);
+  assert.match((await join(outside(), code, 'Baru')).error, /dikunci/);
+  await host.emitWithAck('room:settings', { locked: false });
+  assert.equal(host.state.settings.hostOnly, false, 'pengaturan lain tidak ikut berubah');
+  assert.ok((await join(outside(), code, 'Baru')).ok);
+});
+
+test('joget kompak: satu pemimpin, gerakannya sampai ke semua, dan yang lain tidak bisa menyela', async () => {
+  const [host, budi] = [client(), client()];
+  const { code } = await host.emitWithAck('room:create');
+  await join(host, code, 'Host');
+  const { you } = await join(budi, code, 'Budi');
+  await budi.emitWithAck('dance:lead', { on: true });
+  await budi.emitWithAck('floor:move', { move: 'poco' });
+  await settle();
+  assert.deepEqual(host.state.dance, { leaderId: you, move: 'poco' });
+  assert.match((await host.emitWithAck('dance:lead', { on: true })).error, /Budi sedang memimpin/);
+  assert.match((await host.emitWithAck('floor:move', { move: 'goyang' })).error, /ikuti Budi/);
+  assert.ok((await host.emitWithAck('dance:lead', { on: false })).ok, 'host boleh menghentikan');
+  await settle();
+  assert.equal(budi.state.dance.leaderId, null);
+});
+
+test('selera: tolak lagu otomatis langsung dilewati host, pilihan teman tidak bisa ditolak', async () => {
+  const [host, tamu] = [client(), client()];
+  const { code } = await host.emitWithAck('room:create');
+  await join(host, code, 'Host');
+  await join(tamu, code, 'Tamu');
+  await host.emitWithAck('queue:add', demo('bianglala'));
+  await settle();
+  const picked = host.state.current;
+  assert.match((await tamu.emitWithAck('taste:set', { itemId: picked.id, value: -1 })).error, /pilihan teman/);
+  await tamu.emitWithAck('taste:set', { itemId: picked.id, value: 1 });
+  await settle();
+  assert.equal(host.state.taste.up.length, 1);
+
+  await host.emitWithAck('player:skip', { itemId: picked.id });
+  await settle();
+  const auto = host.state.current;
+  assert.equal(auto.addedById, null);
+  await tamu.emitWithAck('taste:set', { itemId: auto.id, value: -1 });
+  await settle();
+  assert.equal(host.state.votes.length, 1, 'tamu: dihitung sebagai usul lewati');
+  await tamu.emitWithAck('taste:set', { itemId: auto.id, value: 0 });
+  await settle();
+  assert.equal(host.state.votes.length, 0);
+  assert.equal((await host.emitWithAck('taste:set', { itemId: auto.id, value: -1 })).skipped, true);
+  await settle();
+  assert.notEqual(host.state.current.trackId, auto.trackId);
+  assert.equal((await tamu.emitWithAck('taste:set', { itemId: 'basi', value: 1 })).ok, true);
+});
+
+test('room tersimpan bisa dilanjutkan, dan hanya terlihat oleh orang yang pernah di dalamnya', async () => {
+  const ani = client();
+  const key = 'kunci-rahasia-lanjut';
+  const { code } = await ani.emitWithAck('room:create');
+  await join(ani, code, 'Ani', key);
+  await ani.emitWithAck('queue:add', demo('bianglala'));
+  await ani.emitWithAck('queue:add', demo('jedag-8bit'));
+  const data = JSON.parse(JSON.stringify(saved()));
+  assert.ok(!JSON.stringify(data).includes(key), 'kunci sesi tidak ikut tersimpan');
+
+  await ani.emitWithAck('room:leave');
+  rooms.delete(code);
+  restore(data);
+  assert.equal((await ani.emitWithAck('room:peek', { code, key: 'kunci-rahasia-orang-lain' })).room, null);
+  assert.deepEqual((await ani.emitWithAck('room:peek', { code, key })).room, { code, title: 'Bianglala', queue: 1, people: 0 });
+  const { you, state } = await join(ani, code, 'Ani', key);
+  assert.equal(state.hostId, you);
+  assert.equal(state.playback.playing, false);
+  assert.equal(state.queue.length, 1);
+
+  rooms.delete(code);
+  restore({ rooms: [{ ...data.rooms.find((r) => r.code === code), idleSince: Date.now() - 4 * 24 * 3600_000 }, null, { code: 'RUSAK' }] });
+  assert.ok(!rooms.has(code), 'lebih dari tiga hari: dibuang');
+  assert.ok(!rooms.has('RUSAK'));
+});
+
+test('lokasi joget berlaku untuk semua dan mengikuti mode host', async () => {
+  const [host, tamu] = [client(), client()];
+  const { code } = await host.emitWithAck('room:create');
+  await join(host, code, 'Host');
+  await join(tamu, code, 'Tamu');
+  assert.equal(host.state.settings.venue, 'pasar');
+  await tamu.emitWithAck('venue:set', { venue: 'pantai' });
+  await settle();
+  assert.equal(host.state.settings.venue, 'pantai');
+  for (const venue of ['bulan', '__proto__', undefined]) assert.match((await tamu.emitWithAck('venue:set', { venue })).error, /tidak dikenal/);
+  await host.emitWithAck('room:settings', { hostOnly: true });
+  assert.match((await tamu.emitWithAck('venue:set', { venue: 'kelab' })).error, /host/);
 });

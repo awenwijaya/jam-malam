@@ -22,6 +22,8 @@
         <span class="crowd-heads" id="heads" aria-hidden="true"></span>
         <span id="crowdCount"></span>
       </button>
+      <button class="btn btn-small btn-quiet" id="tv" type="button" title="Panggung layar penuh dengan kode QR (tombol F)">Mode TV</button>
+      <button class="btn btn-small btn-quiet" id="openRecap" type="button" aria-haspopup="dialog">Rekap</button>
       <label class="volume">
         <button class="btn btn-small" id="mute" type="button" aria-pressed="false">Suara nyala</button>
         <input id="volume" type="range" min="0" max="100" value="70" aria-label="Volume di perangkatmu">
@@ -30,10 +32,18 @@
     </header>
 
     <section class="scene" aria-label="Lantai joget">
-      <canvas id="stage" role="img" aria-label="Pasar malam pixel tempat persona semua peserta berjoget"></canvas>
+      <canvas id="stage" role="img" aria-label="Panggung pixel tempat persona semua peserta berjoget"></canvas>
       <div class="scene-people" id="overlay"></div>
       <p class="ticker" id="ticker" role="status" aria-live="polite"></p>
       <p class="scene-hint" id="sceneHint" hidden>Panggung masih kosong. Pilih lagu pertama, personamu langsung naik panggung.</p>
+      <label class="place" data-room>Lokasi <select id="venuePick" title="Tempat joget untuk semua orang di room"></select></label>
+      <aside class="tv-card" id="tvCard" data-tv-only aria-label="Cara ikut">
+        <canvas id="tvQr" role="img" aria-label="Kode QR link undangan"></canvas>
+        <p class="tv-call" id="tvCall"></p>
+        <p class="tv-code" id="tvCode"></p>
+        <p class="tv-reach" id="tvReach"></p>
+      </aside>
+      <button class="btn btn-small tv-exit" id="tvExit" type="button" data-tv-only>Keluar dari Mode TV</button>
       <button class="btn btn-main tap-gate" id="tapGate" type="button" hidden>Ketuk untuk menyalakan suara</button>
     </section>
 
@@ -59,6 +69,7 @@
       <label class="movepick">Gerakan
         <select id="movePick"></select>
       </label>
+      <button class="btn btn-small btn-quiet" id="lead" type="button" aria-pressed="false">Pimpin joget</button>
       <form class="say" id="sayForm">
         <input id="sayInput" maxlength="120" autocomplete="off" placeholder="Teriak sesuatu ke lantai joget" aria-label="Pesan">
         <button class="btn btn-small" type="submit">Kirim</button>
@@ -80,6 +91,7 @@
           Buka di Spotify
         </a>
       </div>
+      <p class="tv-next" id="tvNext" data-tv-only></p>
       <div class="deck-controls">
         <button class="btn btn-main" id="toggle" type="button" disabled>Jeda</button>
         <button class="btn" id="skip" type="button" disabled>Lewati</button>
@@ -98,6 +110,10 @@
     <section class="tickets" data-room aria-labelledby="ticketsTitle">
       <div class="tickets-head">
         <h2 id="ticketsTitle">Antrean <span id="queueCount"></span></h2>
+        <div class="taste" id="taste" role="group" aria-label="Arah lagu lanjutan" hidden>Lagu ini:
+          <button class="btn btn-small btn-quiet" id="tasteUp" type="button" title="Lagu lanjutan condong ke yang seperti ini"></button>
+          <button class="btn btn-small btn-quiet" id="tasteDown" type="button" title="Artis ini tidak dipilih lagi oleh lanjut otomatis"></button>
+        </div>
         <label class="check"><input type="checkbox" id="autoplay"> Lanjut otomatis saat antrean habis</label>
       </div>
       <ol id="queue"></ol>
@@ -112,6 +128,11 @@
         <h1 class="booth-title">Jam Malam</h1>
         <p class="booth-lead">Dengar Spotify bareng. Semua orang gantian pilih lagu, personamu yang joget.</p>
         <p class="alert" id="lobbyAlert" role="alert" hidden></p>
+        <div class="resume" id="resume" hidden>
+          <strong id="resumeTitle"></strong>
+          <span id="resumeInfo"></span>
+          <button class="btn btn-main" id="resumeGo" type="button">Lanjutkan room ini</button>
+        </div>
         <form id="joinForm" class="stack">
           <label class="field">Nama panggilan
             <input id="nameInput" maxlength="16" required autocomplete="nickname" placeholder="Misal: Rani">
@@ -156,6 +177,7 @@
     </div>
     <ul class="people" id="peopleList"></ul>
     <label class="check" id="hostOnlyRow"><input type="checkbox" id="hostOnly"> Cuma host yang boleh jeda, geser waktu, dan ganti vibes</label>
+    <label class="check" id="lockedRow"><input type="checkbox" id="locked"> Kunci room: orang baru tidak bisa masuk. Yang pernah di sini tetap boleh kembali.</label>
     <label class="check" id="lendRow" hidden><input type="checkbox" id="lend"> Teman tanpa Spotify boleh mencari lagu lewat akunku. Playlist dan lagu yang kusukai tetap tidak terlihat.</label>
     <button class="btn" id="editPersona" type="button">Ubah personaku</button>
   </dialog>
@@ -165,13 +187,32 @@
       <h2 id="inviteTitle">Undang teman</h2>
       <button class="btn btn-small" type="button" data-close>Tutup</button>
     </div>
+    <canvas class="invite-qr" id="inviteQr" role="img" aria-label="Kode QR link undangan"></canvas>
     <div class="invite-link">
       <input id="inviteLink" readonly aria-label="Link undangan">
       <button class="btn btn-main" id="inviteCopy" type="button">Salin</button>
     </div>
     <p class="invite-reach" id="inviteReach"></p>
-    <button class="btn" id="shareToggle" type="button"></button>
-    <p class="invite-note">Link internet dibuat lewat Cloudflare dan berganti setiap kali dinyalakan. Siapa pun yang punya link-nya bisa masuk, jadi bagikan ke teman saja.</p>
+    <div class="alert" id="shareError" role="alert" hidden><span id="shareErrorText"></span> <a id="shareErrorLink" target="_blank" rel="noopener" hidden>Buka halaman Tailscale</a></div>
+    <div class="share-ways">
+      <button class="btn" id="shareToggle" type="button"></button>
+      <button class="btn" id="shareFixed" type="button">Buat link tetap</button>
+    </div>
+    <div class="share-fixed" id="fixedLogin" hidden>
+      <p>Supaya teman bisa login Spotify langsung, daftarkan alamat ini sebagai <strong>Redirect URI</strong> di Dashboard Spotify. Cukup sekali.</p>
+      <input id="fixedCallback" readonly aria-label="Redirect URI untuk didaftarkan">
+      <label class="check"><input type="checkbox" id="fixedRegistered"> Sudah kudaftarkan</label>
+    </div>
+    <p class="invite-note"><strong>Link internet</strong> lewat Cloudflare: tanpa akun, alamatnya selalu baru. <strong>Link tetap</strong> lewat Tailscale: alamatnya selalu sama, butuh akun Tailscale. Siapa pun yang punya link-nya bisa masuk, jadi bagikan ke teman saja.</p>
+  </dialog>
+
+  <dialog id="recap" class="recap" aria-labelledby="recapTitle">
+    <div class="dialog-head">
+      <h2 id="recapTitle">Rekap malam ini</h2>
+      <button class="btn btn-small" type="button" data-close>Tutup</button>
+    </div>
+    <div id="recapBody"></div>
+    <button class="btn" id="recapCopy" type="button">Salin rekap</button>
   </dialog>
 
   <dialog id="loginPaste" aria-labelledby="loginPasteTitle">

@@ -3,12 +3,12 @@
 export const MOODS = {
   santai: { label: 'Santai', moves: ['angguk', 'ayun', 'jentik'] },
   galau: { label: 'Galau', moves: ['senter', 'ayun', 'senter'] },
-  pop: { label: 'Pop', moves: ['geser', 'lambai', 'tepuk', 'putar'] },
-  jedag: { label: 'Jedag-jedug', moves: ['loncat', 'tinju', 'lambai', 'lari'] },
+  pop: { label: 'Pop', moves: ['geser', 'lambai', 'tepuk', 'putar', 'poco'] },
+  jedag: { label: 'Jedag-jedug', moves: ['loncat', 'tinju', 'lambai', 'lari', 'ombak'] },
   rock: { label: 'Rock', moves: ['headbang', 'gitar', 'tinju'] },
-  hiphop: { label: 'Hip-hop', moves: ['bounce', 'lari', 'jentik'] },
-  disko: { label: 'Disko', moves: ['malming', 'putar', 'geser'] },
-  koplo: { label: 'Koplo', moves: ['jempol', 'goyang', 'gergaji'] },
+  hiphop: { label: 'Hip-hop', moves: ['bounce', 'lari', 'jentik', 'dab', 'robot'] },
+  disko: { label: 'Disko', moves: ['malming', 'putar', 'geser', 'robot'] },
+  koplo: { label: 'Koplo', moves: ['jempol', 'goyang', 'gergaji', 'poco'] },
 };
 
 export const MOOD_IDS = Object.keys(MOODS);

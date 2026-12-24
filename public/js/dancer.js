@@ -361,6 +361,31 @@ function drawHead(px, look, pal, cx, top, pose, back) {
   const map = behind ? style.front.slice(0, 7) : style.front;
   stamp(px, map, cx, top - 4, pal.head);
 
+  if (look.acc === 5 && !behind) {
+    // Bunga di samping kepala; pada rambut kribo digeser ke luar supaya tidak tenggelam.
+    const x = cx + (look.hair === 3 ? 7 : 6);
+    const petal = color('#ff7fb0');
+    px.rect(x - 1, top - 1, 3, 1, petal);
+    px.rect(x - 2, top, 5, 1, petal);
+    px.rect(x - 2, top + 1, 5, 1, petal);
+    px.rect(x - 1, top + 2, 3, 1, petal);
+    px.rect(x, top, 1, 2, color('#ffe14a'));
+  }
+  if (look.acc === 6) {
+    const wool = color('#1fb8a6');
+    const stripe = color('#fff1d6');
+    for (let i = -5; i <= 5; i++) px.rect(cx + i, top + 12, 1, 3, (i + 5) % 4 === 3 ? stripe : wool);
+    if (!behind) for (let j = 0; j < 7; j++) px.rect(cx + 2, top + 15 + j, 3, 1, j % 3 === 1 ? stripe : wool);
+  }
+  if (look.acc === 7) {
+    const gold = color('#ffc83d');
+    const y = top - (look.hair === 3 ? 6 : look.hair === 6 ? 5 : 4);
+    px.rect(cx - 5, y, 11, 2, gold);
+    px.rect(cx - 5, y + 2, 11, 1, tint('#ffc83d', -0.28));
+    for (const i of [-5, 0, 5]) px.rect(cx + i, y - 3, 1, 3, gold);
+    for (const i of [-4, -1, 1, 4]) px.rect(cx + i, y - 1, 1, 1, gold);
+    for (const i of [-3, 0, 3]) px.set(cx + i, y + 1, color(i ? '#1fb8a6' : '#e8403a'));
+  }
   if (look.acc === 3) {
     const cup = color('#ffc83d');
     const band = color('#2c2f4a');

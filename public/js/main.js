@@ -10,14 +10,18 @@ import { Sprite, portrait } from './dancer.js';
 import { MOVES } from './moves.js';
 import { EMOTES, emoteCanvas } from './emotes.js';
 import { MOODS, BPM_MIN, BPM_MAX } from './shared/moods.js';
+import { VENUES, DEFAULT_VENUE } from './shared/venues.js';
 import { cleanLook, randomLook } from './shared/look.js';
 import { analyze } from './beat.js';
 import { inMacApp, tellMac } from './mac.js';
+import { recapView, recapText } from './recap.js';
+import { TvMode, drawQr } from './tv.js';
 
 const PROFILE_KEY = 'jm.profile';
 const SESSION_KEY = 'jm.key';
 const JOINED_KEY = 'jm.joined';
 const LEND_KEY = 'jm.lend'; // kode room tempat akunku dipinjamkan untuk mencari
+const LAST_KEY = 'jm.last'; // room terakhir + kunciku di sana, supaya bisa dilanjutkan setelah app ditutup
 
 const newKey = () => {
   // crypto.randomUUID tidak ada di http biasa (mis. alamat LAN), getRandomValues ada.
@@ -44,6 +48,12 @@ const socket = window.io({ autoConnect: false });
 const engine = new Engine(socket, spotify);
 const stage = new Stage($('stage'), $('overlay'), { position: () => (state ? engine.position() : performance.now()) });
 
+const tv = new TvMode({ onchange: () => {
+  if (!state) return;
+  tellMac(state, { tv: tv.on });
+  paintDeck(); // di TV yang membaca satu ruangan, jadi "kamu" diganti nama
+  paintTv();
+} });
 const lyrics = new Lyrics({ load: (song) => call('lyrics:get', { itemId: song.id }), position: () => engine.position() });
 
 let state = null; // state room terakhir dari server
@@ -91,13 +101,46 @@ function showLobby(message) {
   $('lobbyAlert').textContent = message ?? '';
   for (const el of document.querySelectorAll('dialog[open]')) el.close();
   stage.setPeople([]);
+  stage.setDance(null);
+  stage.setVenue(DEFAULT_VENUE);
   showLobbyStage();
   clearInterval(lobbyTimer);
   lobbyTimer = setInterval(() => {
     lobbyMood++;
     showLobbyStage();
   }, 9000);
+  tv.close();
+  offerResume();
 }
+
+// ----- Melanjutkan room terakhir -------------------------------------------------
+const lastRoom = () => {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY)); } catch { return null; }
+};
+function rememberRoom() {
+  localStorage.setItem(LAST_KEY, JSON.stringify({ code: roomCode, key: sessionStorage.getItem(SESSION_KEY), lend: sessionStorage.getItem(LEND_KEY) === roomCode }));
+}
+
+async function offerResume() {
+  $('resume').hidden = true;
+  const last = lastRoom();
+  if (!last || !profile.name || (roomCode && roomCode !== last.code)) return;
+  await connected();
+  const { room } = await call('room:peek', { code: last.code, key: last.key });
+  if (state) return;
+  if (!room) return localStorage.getItem(LAST_KEY) && room === null && localStorage.removeItem(LAST_KEY);
+  $('resumeTitle').textContent = `Room ${room.code} masih ada`;
+  $('resumeInfo').textContent = [room.title && `Terakhir: ${room.title}`, room.queue ? `${room.queue} lagu di antrean` : 'antrean kosong', room.people && `${room.people} orang di dalam`].filter(Boolean).join(', ');
+  $('resume').hidden = false;
+}
+$('resumeGo').addEventListener('click', async () => {
+  const last = lastRoom();
+  engine.unlock();
+  sessionStorage.setItem(SESSION_KEY, last.key);
+  if (last.lend) sessionStorage.setItem(LEND_KEY, last.code);
+  await connected();
+  join(last.code);
+});
 
 $('nameInput').addEventListener('input', () => {
   profile.name = $('nameInput').value.trim();
@@ -171,6 +214,7 @@ async function join(code) {
   roomCode = code;
   me = res.you;
   sessionStorage.setItem(JOINED_KEY, code);
+  rememberRoom();
   if (location.pathname !== `/r/${code}`) history.pushState(null, '', `/r/${code}`);
   clearInterval(lobbyTimer);
   if (document.body.dataset.view !== 'room') stage.setPeople([]);
@@ -180,6 +224,7 @@ async function join(code) {
   await engine.syncClock();
   onState(res.state);
   spotify.startPlayer();
+  if (res.state.current && !res.state.playback.playing && res.state.users.length === 1) toast('Room dilanjutkan dari terakhir kali. Klik Lanjut untuk memutar lagi.');
 }
 
 socket.on('connect', () => {
@@ -187,6 +232,13 @@ socket.on('connect', () => {
 });
 socket.on('disconnect', (reason) => {
   if (state && reason !== 'io client disconnect') toast('Koneksi putus, menyambung lagi...', 'error');
+});
+socket.on('room:kicked', () => {
+  sessionStorage.removeItem(JOINED_KEY);
+  localStorage.removeItem(LAST_KEY);
+  roomCode = null;
+  history.replaceState(null, '', '/');
+  showLobby('Host mengeluarkanmu dari room ini.');
 });
 socket.on('session:alive', (ack) => ack(true));
 socket.on('room:state', (s) => state && onState(s));
@@ -257,10 +309,14 @@ const canControl = () => !state.settings.hostOnly || isHost();
 
 function onState(next) {
   state = next;
-  tellMac(next);
+  tellMac(next, { tv: tv.on });
   paintInvite();
   engine.update(next);
   stage.setPeople(next.users.map((u) => ({ ...u, you: u.id === me, loud: next.playback.playing && isLoud(u) })));
+  stage.setDance(next.dance);
+  stage.setVenue(next.settings.venue);
+  $('venuePick').value = next.settings.venue;
+  $('venuePick').disabled = !canControl();
   document.body.toggleAttribute('data-karaoke', next.settings.karaoke);
   lyrics.setSong(next.current, next.settings.karaoke);
   paintKaraoke();
@@ -268,6 +324,9 @@ function onState(next) {
   paintDeck();
   paintQueue();
   paintPeople();
+  paintDance();
+  paintTaste();
+  paintTv();
   picker.setLender(next.lenderId === me ? null : user(next.lenderId) ?? null);
   syncLend();
   picker.setQueued([next.current, ...next.queue].filter(Boolean).map((q) => q.trackId));
@@ -288,7 +347,7 @@ const MAX_WHERE = 3;
 
 /** Di perangkat siapa saja lagunya berbunyi, terlihat oleh semua peserta. */
 function paintWhere() {
-  const places = state.users.filter(isLoud).map((u) => `${u.id === me ? 'perangkatmu' : u.name} (${deviceLabel(u.device)})`);
+  const places = state.users.filter(isLoud).map((u) => `${u.id === me && !tv.on ? 'perangkatmu' : u.name} (${deviceLabel(u.device)})`);
   const rest = places.length - MAX_WHERE;
   const el = $('deckWhere');
   el.hidden = !state.current;
@@ -304,7 +363,7 @@ function paintDeck() {
   const allowed = Boolean(song) && canControl();
   $('deckTitle').textContent = song?.title ?? 'Belum ada lagu';
   $('deckArtist').textContent = song?.artists.join(', ') ?? 'Ambil lagu dari loket untuk membuka malam ini.';
-  $('deckBy').textContent = !song ? '' : song.addedById ? `Pilihan ${song.addedById === me ? 'kamu' : song.addedByName}` : `Lanjut otomatis, ${song.reason}`;
+  $('deckBy').textContent = !song ? '' : song.addedById ? `Pilihan ${song.addedById === me && !tv.on ? 'kamu' : song.addedByName}` : `Lanjut otomatis, ${song.reason}`;
   $('deckCover').hidden = !song?.cover;
   $('deckTape').hidden = Boolean(song?.cover);
   $('deckTape').classList.toggle('is-playing', Boolean(song && state.playback.playing));
@@ -397,6 +456,21 @@ function paintQueue() {
   }));
 }
 
+let kicking = null; // klik pertama bertanya, klik kedua mengeluarkan
+function kick(id) {
+  if (kicking === id) {
+    kicking = null;
+    return send('room:kick', { userId: id });
+  }
+  kicking = id;
+  paintPeople();
+  setTimeout(() => {
+    if (kicking !== id) return;
+    kicking = null;
+    if (state) paintPeople();
+  }, 4000);
+}
+
 const AUDIO_LABEL = { spotify: 'mendengar lewat Spotify', demo: 'mendengar kaset demo', senyap: 'joget tanpa suara' };
 
 function paintPeople() {
@@ -407,12 +481,82 @@ function paintPeople() {
     h('span.people-text', {},
       h('strong', {}, u.name, u.id === me ? ' (kamu)' : ''),
       h('span', {}, [u.id === state.hostId && 'host', u.online ? `${AUDIO_LABEL[u.audio]}, ${deviceLabel(u.device)}` : 'sedang terputus', u.id === state.lenderId && 'akunnya dipakai mencari'].filter(Boolean).join(', '))),
-    isHost() && u.id !== me && u.online && h('button.btn.btn-small', { type: 'button', onclick: () => send('room:host', { userId: u.id }) }, 'Jadikan host'))));
+    isHost() && u.id !== me && h('span.people-acts', {},
+      u.online && h('button.btn.btn-small', { type: 'button', onclick: () => send('room:host', { userId: u.id }) }, 'Jadikan host'),
+      h('button.btn.btn-small', { type: 'button', title: 'Room ikut dikunci supaya ia tidak masuk lagi', onclick: () => kick(u.id) }, kicking === u.id ? 'Yakin?' : 'Keluarkan')))));
+  $('locked').checked = state.settings.locked;
+  $('locked').disabled = !isHost();
   $('hostOnly').checked = state.settings.hostOnly;
   $('hostOnly').disabled = !isHost();
   $('lendRow').hidden = !spotify.connected;
   $('lend').checked = willLend();
 }
+
+// ----- Joget kompak ---------------------------------------------------------------
+function paintDance() {
+  const { leaderId } = state.dance;
+  const mine = leaderId === me;
+  const leader = user(leaderId);
+  $('lead').textContent = mine ? 'Selesai memimpin' : !leader ? 'Pimpin joget' : isHost() ? `Hentikan ${leader.name}` : `Ikut ${leader.name}`;
+  $('lead').title = !leader ? 'Semua persona mengikuti gerakanmu' : mine ? 'Pilih gerakan, semua ikut' : `${leader.name} sedang memimpin joget`;
+  $('lead').disabled = Boolean(leader) && !mine && !isHost();
+  $('lead').setAttribute('aria-pressed', String(mine));
+  $('lead').classList.toggle('btn-main', mine);
+  $('lead').classList.toggle('btn-quiet', !mine);
+  $('movePick').disabled = Boolean(leader) && !mine;
+  if (leader) $('movePick').value = state.dance.move ?? '';
+}
+$('lead').addEventListener('click', () => send('dance:lead', { on: !state.dance.leaderId }));
+
+// ----- Selera ---------------------------------------------------------------------
+function paintTaste() {
+  const song = state.current;
+  const { up, down } = state.taste;
+  $('taste').hidden = !song || !state.settings.autoplay;
+  if (!song) return;
+  for (const [id, label, voters] of [['tasteUp', 'Perbanyak yang mirip', up], ['tasteDown', 'Jangan lagi', down]]) {
+    const on = voters.includes(me);
+    $(id).textContent = voters.length ? `${label} ${voters.length}` : label;
+    $(id).setAttribute('aria-pressed', String(on));
+    $(id).classList.toggle('btn-main', on);
+    $(id).classList.toggle('btn-quiet', !on);
+  }
+  $('tasteDown').hidden = Boolean(song.addedById); // pilihan teman tidak ditolak, cukup diusulkan lewat
+}
+async function rate(value, voters, thanks) {
+  const taking = voters.includes(me);
+  const res = await send('taste:set', { itemId: state.current?.id, value: taking ? 0 : value });
+  if (!res.error && !taking) toast(thanks);
+}
+$('tasteUp').addEventListener('click', () => rate(1, state.taste.up, 'Oke, lagu lanjutan condong ke yang mirip ini.'));
+$('tasteDown').addEventListener('click', () => rate(-1, state.taste.down, 'Oke, artis ini tidak dipilih lagi oleh lanjut otomatis.'));
+
+// ----- Rekap ------------------------------------------------------------------------
+let recap = null;
+$('openRecap').addEventListener('click', async () => {
+  const res = await send('recap:get');
+  if (res.error) return;
+  recap = res.recap;
+  $('recapBody').replaceChildren(...recapView(recap, { me, head }));
+  $('recapCopy').hidden = !recap.songs.length;
+  $('recap').showModal();
+});
+$('recapCopy').addEventListener('click', async () => {
+  const done = await navigator.clipboard.writeText(recapText(recap)).then(() => true, () => false);
+  $('recapCopy').textContent = done ? 'Tersalin!' : 'Browser ini tidak mengizinkan menyalin';
+  setTimeout(() => { $('recapCopy').textContent = 'Salin rekap'; }, 1800);
+});
+
+// ----- Mode TV ------------------------------------------------------------------------
+function paintTv() {
+  if (!tv.on) return;
+  const next = state.queue[0] ?? state.upNext;
+  tv.paint({
+    code: state.code, link: reachable() ? inviteUrl() : null, locked: state.settings.locked, sameWifi: !state.shareOrigin && !config.fixedUrl,
+    next: next && `Berikutnya: ${next.title}, ${next.addedById ? `pilihan ${user(next.addedById)?.name ?? next.addedByName}` : 'lanjut otomatis'}`,
+  });
+}
+$('tv').addEventListener('click', () => tv.open());
 
 function addChat({ userId, name, text }) {
   $('chatEmpty').hidden = true;
@@ -462,6 +606,7 @@ setInterval(() => {
   if (!state?.current || seeking) return;
   const pos = engine.position();
   $('timeNow').textContent = fmtTime(pos);
+  document.body.style.setProperty('--song', `${(pos / state.current.durationMs) * 100}%`);
   $('seek').value = Math.round((pos / state.current.durationMs) * 1000);
   $('seek').style.setProperty('--fill', `${(pos / state.current.durationMs) * 100}%`);
 }, 250);
@@ -485,30 +630,59 @@ $('leave').addEventListener('click', async () => {
   sessionStorage.removeItem(JOINED_KEY);
   roomCode = null;
   history.pushState(null, '', '/');
+  $('resume').hidden = true;
   showLobby();
 });
 // Link internet didahulukan karena bisa dibuka dari mana saja, termasuk dari Wi-Fi yang sama.
 const inviteUrl = () => `${state?.shareOrigin ?? config.lanOrigin ?? location.origin}/r/${roomCode}`;
-let sharing = false; // sedang menunggu Cloudflare
+/** Dari 127.0.0.1 tanpa Wi-Fi maupun link internet, tidak ada alamat yang bisa dibuka HP teman. */
+const reachable = () => Boolean(state?.shareOrigin ?? config.lanOrigin) || location.hostname !== '127.0.0.1';
+let sharing = null; // jenis link yang sedang disiapkan
+let unconfirmed = false; // link tetap menyala tapi belum terbukti bisa dibuka dari luar
 
 function paintInvite() {
   if (!config.owner) return;
   const online = Boolean(state?.shareOrigin);
+  const fixed = state?.shareKind === 'tetap';
   $('inviteLink').value = inviteUrl();
+  $('inviteQr').hidden = !reachable();
+  if (reachable()) drawQr($('inviteQr'), inviteUrl());
   $('inviteReach').textContent = online
-    ? 'Bisa dibuka dari mana saja, selama Jam Malam di komputer ini menyala.'
+    ? `Bisa dibuka dari mana saja, selama Jam Malam di komputer ini menyala.${fixed && unconfirmed ? ' Kalau baru pertama kali, alamatnya butuh sampai 10 menit sebelum bisa dibuka dari luar.' : ''}`
     : config.lanOrigin ? 'Hanya bisa dibuka di Wi-Fi yang sama dengan komputer ini.' : 'Hanya bisa dibuka di komputer ini.';
   $('shareToggle').hidden = config.fixedUrl;
-  $('shareToggle').disabled = sharing;
-  $('shareToggle').textContent = sharing ? 'Menyiapkan, bisa sampai 1 menit...' : online ? 'Matikan link internet' : 'Buat link internet';
+  $('shareFixed').hidden = config.fixedUrl || online;
+  $('shareToggle').disabled = $('shareFixed').disabled = Boolean(sharing);
+  $('shareToggle').textContent = sharing === 'sementara' ? 'Menyiapkan, bisa sampai 1 menit...' : online ? `Matikan link ${fixed ? 'tetap' : 'internet'}` : 'Buat link internet';
+  $('shareFixed').textContent = sharing === 'tetap' ? 'Menyiapkan...' : 'Buat link tetap';
+  $('fixedLogin').hidden = !fixed || !config.spotifyClientId;
+  if (fixed) {
+    $('fixedCallback').value = `${state.shareOrigin}/callback`;
+    $('fixedRegistered').checked = config.loginOrigins.includes(state.shareOrigin);
+  }
 }
-$('shareToggle').addEventListener('click', async () => {
-  sharing = !state.shareOrigin;
+async function share(kind) {
+  const on = !state.shareOrigin;
+  sharing = on ? kind : null;
+  $('shareError').hidden = true;
   paintInvite();
-  const res = await send('share:set', { on: !state.shareOrigin });
-  sharing = false;
+  const res = await call('share:set', { on, kind });
+  sharing = null;
+  unconfirmed = res.confirmed === false;
   paintInvite();
-  if (!res.error && res.origin) $('inviteCopy').focus();
+  $('shareError').hidden = !res.error;
+  $('shareErrorText').textContent = res.error ?? '';
+  $('shareErrorLink').hidden = !res.link;
+  if (res.link) $('shareErrorLink').href = res.link;
+  if (res.origin) $('inviteCopy').focus();
+}
+$('shareToggle').addEventListener('click', () => share('sementara'));
+$('shareFixed').addEventListener('click', () => share('tetap'));
+$('fixedRegistered').addEventListener('change', async () => {
+  const on = $('fixedRegistered').checked;
+  const res = await send('share:registered', { on });
+  if (!res.error) config.loginOrigins = [...config.loginOrigins.filter((o) => o !== state.shareOrigin), ...(on ? [state.shareOrigin] : [])];
+  paintInvite();
 });
 $('inviteCopy').addEventListener('click', async () => {
   await copyInvite();
@@ -517,6 +691,7 @@ $('inviteCopy').addEventListener('click', async () => {
 });
 $('copyLink').addEventListener('click', () => {
   if (!config.owner) return copyInvite();
+  $('shareError').hidden = true;
   paintInvite();
   $('invite').showModal();
   $('inviteCopy').focus();
@@ -555,6 +730,9 @@ $('loginAddress').addEventListener('input', async () => {
 
 $('moodPick').append(...Object.entries(MOODS).map(([id, m]) => h('option', { value: id }, m.label)));
 $('moodPick').addEventListener('change', () => send('vibe:set', { itemId: state.current?.id, mood: $('moodPick').value }));
+
+$('venuePick').append(...Object.entries(VENUES).map(([id, name]) => h('option', { value: id }, name)));
+$('venuePick').addEventListener('change', () => send('venue:set', { venue: $('venuePick').value }));
 
 // Ketuk tempo: selain BPM, posisi ketukannya ikut disimpan supaya joget jatuh tepat di beat.
 let taps = [];
@@ -598,6 +776,7 @@ $('movePick').append(h('option', { value: '' }, 'Ikut vibes'),
   ...Object.entries(MOODS).map(([, m]) => h('optgroup', { label: m.label }, [...new Set(m.moves)].map((id) => h('option', { value: id }, MOVES[id].name)))));
 $('movePick').addEventListener('change', () => {
   call('floor:move', { move: $('movePick').value || null });
+  if (state.dance.leaderId === me) return; // saat memimpin, gerakannya bertahan sampai diganti
   // Gerakan pilihan berlaku 16 ketukan, lalu persona kembali mengikuti vibes.
   setTimeout(() => { $('movePick').value = ''; }, 600);
 });
@@ -613,6 +792,7 @@ $('sayForm').addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (!state || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
   if (e.key.toLowerCase() === 't') tap();
+  if (e.key.toLowerCase() === 'f') $(tv.on ? 'tvExit' : 'tv').click();
   const emote = emoteIds[Number(e.key) - 1];
   if (emote) call('floor:emote', { emote });
 });
@@ -621,9 +801,11 @@ document.addEventListener('keydown', (e) => {
 $('openPeople').addEventListener('click', () => $('people').showModal());
 $('autoplay').addEventListener('change', () => send('autoplay:set', { on: $('autoplay').checked }));
 $('hostOnly').addEventListener('change', () => send('room:settings', { hostOnly: $('hostOnly').checked }));
+$('locked').addEventListener('change', () => send('room:settings', { locked: $('locked').checked }));
 $('lend').addEventListener('change', () => {
   if ($('lend').checked) sessionStorage.setItem(LEND_KEY, roomCode);
   else sessionStorage.removeItem(LEND_KEY);
+  rememberRoom();
   syncLend();
 });
 $('editPersona').addEventListener('click', () => {
